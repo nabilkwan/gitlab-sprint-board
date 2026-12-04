@@ -1,0 +1,15 @@
+{
+  "name": "gitlab-sprint-board",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A local, read-only sprint board for your GitLab work items and merge requests: comments, pipelines and live notifications in one page.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "rxjs": "^7.8.2"
+  }
+}

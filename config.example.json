@@ -1,0 +1,69 @@
+{
+  "gitlabHost": "gitlab.example.com",
+  "me": "your-username",
+  "listen": {
+    "host": "::1",
+    "port": 4790
+  },
+  "reviewers": {
+    "review": [
+      "reviewer-a"
+    ],
+    "approve": [
+      "maintainer-b"
+    ]
+  },
+  "approveKeywords": [
+    "ready to merge",
+    "can merge",
+    "ok to merge",
+    "good to merge",
+    "please merge"
+  ],
+  "changesKeywords": [
+    "changes requested",
+    "please fix",
+    "needs changes"
+  ],
+  "testProjectPattern": "regression-test",
+  "botPattern": "coderabbit|bot$|^ghost$",
+  "closedIssueDays": 30,
+  "backlogDays": 7,
+  "urgentSeverity": 4,
+  "refreshSeconds": 120,
+  "quickCheckSeconds": 20,
+  "quickCheckLiveSeconds": 20,
+  "live": true,
+  "liveDebounceSeconds": 1,
+  "liveMaxWaitSeconds": 4,
+  "localFolders": {
+    "group/project": "~/code/project"
+  },
+  "draftsDir": "~/mr-drafts",
+  "shortNames": [
+    [
+      "^group/",
+      ""
+    ],
+    [
+      "regression-test/",
+      "tests/"
+    ]
+  ],
+  "requestLabels": {
+    "verification": [
+      "Request::Verify"
+    ],
+    "waitingApproval": [
+      "Request::Verified"
+    ],
+    "approved": [
+      "Request::Approved"
+    ],
+    "done": [
+      "Request::Done"
+    ]
+  },
+  "validateCommand": null,
+  "secretFiles": []
+}

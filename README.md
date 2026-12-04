@@ -20,6 +20,7 @@ It only **reads** GitLab. It never comments, approves, merges, changes labels or
 - [Files and endpoints](#files-and-endpoints)
 - [Security](#security)
 - [Troubleshooting](#troubleshooting)
+- [License](#license)
 
 ## Requirements
 
@@ -298,3 +299,7 @@ data/state.json      your moves, splits, tracked/hidden items, read and seen tim
 | No sound | Click the page once after loading; **Sound** ticked |
 | Card in the wrong column | Check the rules above, drag it, or **Separate into its own card** |
 | A branch isn't detected | The repo must be in `localFolders`, and the branch must start with `<iid>-` |
+
+## License
+
+[MIT](LICENSE) © 2026 nabilkwan

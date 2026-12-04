@@ -9,6 +9,10 @@ A local, read-only sprint board for your GitLab work items and their merge reque
 
 It only **reads** GitLab. It never comments, approves, merges, changes labels or marks to-dos done.
 
+> [!WARNING]
+> **For personal, local use only. Do not deploy it on a server or expose it to a network.**
+> The board has no login: anyone who can reach its port can read everything your GitLab token can read (work items, MRs, CI job logs, uploaded files) and change the board's state. It also doesn't validate the `Host` header yet, so a malicious website could read it through DNS rebinding, even on `localhost`. Use a dedicated token with only the `read_api` scope. See [Security](#security) for details. Provided as-is under the MIT license, without warranty.
+
 - [Requirements](#requirements)
 - [Setup](#setup)
 - [Daily use](#daily-use)
@@ -280,12 +284,27 @@ data/state.json      your moves, splits, tracked/hidden items, read and seen tim
 
 ## Security
 
-- Read-only on GitLab: it only reads the REST and GraphQL APIs and subscribes to the live channel. A `read_api` token is enough.
+**Designed for one person on their own machine.** Known limitations, not yet addressed:
+
+| Risk | What it means |
+|---|---|
+| **No authentication** | Every endpoint trusts every caller. Anyone who can reach the port can read anything the token can read, in **any** project the token can see (not just yours): work items, MRs, **CI job logs (which often contain secrets)**, uploads, notifications. They can also track items, change the board, and force refreshes that use up your GitLab rate limit. Binding to a non-loopback address (`listen.host` = `0.0.0.0`, `listen.interface`, or the `HOST` variable) exposes all of this. |
+| **No `Host` header check (DNS rebinding)** | A malicious website can point its own domain at your machine and read the board's API from your browser, even when it only listens on `::1`/`localhost`. The POST origin check doesn't stop this either, because it compares against the same forged `Host`. |
+| **Token scope isn't enforced** | The board only reads, but it uses whatever token it's given. glab tokens often carry write scopes (e.g. `write_repository`). Give it a dedicated `read_api` token in `GITLAB_TOKEN`. |
+| **No rate or connection limits** | Unlimited event-stream connections and forced refreshes; GitLab error messages are echoed to the caller. |
+| **Plain HTTP** | No TLS. Fine on loopback; not across a network. |
+| **Minor input handling** | The external-image placeholder inserts alt text without escaping it (scripts are still blocked by the CSP), and the upload proxy accepts `..` as its project segment (the request stays on GitLab's upload paths). |
+
+**What is in place:**
+
+- Read-only on GitLab: it only reads the REST and GraphQL APIs and subscribes to the live channel.
 - The token stays in memory and is only sent to your GitLab host.
-- Listens on `::1` by default, so nothing outside your machine can reach it. There's no login on the page, so don't bind it to a public address.
-- Strict Content-Security-Policy; POSTs must be JSON from the same origin; file paths are checked against traversal.
+- Listens on `::1` by default.
+- Strict Content-Security-Policy (scripts only from the board itself); POSTs must be JSON, so other sites can't send them through a browser without a preflight; file paths are checked against traversal; `git` runs without a shell.
 - Uploads and draft images are served with `Content-Security-Policy: sandbox` and `nosniff`.
 - `config.json` and `data/` are git-ignored.
+
+If you need it on a server, put it behind an authenticating reverse proxy with HTTPS, restrict it to your own access, and add a `Host` allowlist first. Contributions that fix the items above are welcome.
 
 ## Troubleshooting
 

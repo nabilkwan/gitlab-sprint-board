@@ -359,6 +359,10 @@ els.board.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.classList.contains('card')) openDrawer(e.target.dataset.card);
 });
 
+// The top bar can wrap on narrow windows, so the side panel starts at its measured height.
+const topbar = $('.topbar');
+new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', `${topbar.offsetHeight}px`)).observe(topbar, { box: 'border-box' });
+
 function openDrawer(cardId, mrKey, issueKey) {
   const card = cardById(cardId);
   if (!card) return;

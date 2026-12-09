@@ -1,0 +1,12 @@
+{
+	admin off
+}
+
+{$SITE} {
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 2MB
+	}
+	# Caddy replaces any X-Forwarded-For the visitor sends with their real address.
+	reverse_proxy board:4891
+}

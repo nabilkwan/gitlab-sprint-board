@@ -1,0 +1,45 @@
+name: sprint-board
+services:
+  board:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      HUB_CONFIG: /config/public.config.json
+      NODE_ENV: production
+    volumes:
+      - ./public.config.json:/config/public.config.json:ro
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 400
+    # Same memory and swap limit means no swap: tokens never reach the disk.
+    mem_limit: 1500m
+    memswap_limit: 1500m
+    ulimits:
+      core: 0
+    logging: &logging
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }
+
+  caddy:
+    image: caddy:2
+    environment:
+      SITE: ${SITE:?run setup.sh first}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/config]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 200m
+    logging: *logging
+
+volumes:
+  caddy_data:

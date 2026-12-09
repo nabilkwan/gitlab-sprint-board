@@ -45,8 +45,8 @@
   const importFile = el('input', { type: 'file', accept: '.json', hidden: true, onchange: async () => {
     const file = importFile.files[0];
     importFile.value = '';
-    if (!file || !confirm('Replace your current board with this file?')) return;
-    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { alert(e instanceof SyntaxError ? "That isn't a Sprint Board file." : e.message); }
+    if (!file || !(await sure('Replace your board?', 'Your current board is replaced with the one in this file.', 'Replace', 'danger'))) return;
+    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { ask({ title: "Couldn't import", text: e instanceof SyntaxError ? "That isn't a Sprint Board file." : e.message }); }
   } });
   const action = (text, onclick) => el('button', { className: 'btn', type: 'button', onclick }, text);
   const dialog = el('dialog', { className: 'dialog' },
@@ -56,8 +56,8 @@
       action('Export board', () => { location.href = '/api/hub/world'; }),
       action('Import board', () => importFile.click()),
       action('Sign out', async () => {
-        if (!confirm('Sign out? Your board here is deleted. Export it first if you want to keep it.')) return;
-        try { await api('logout', {}); location.reload(); } catch (e) { alert(e.message); }
+        if (!(await sure('Sign out?', 'Your board here is deleted. Export it first if you want to keep it.', 'Sign out', 'danger'))) return;
+        try { await api('logout', {}); location.reload(); } catch (e) { ask({ title: 'Something went wrong', text: e.message }); }
       }),
       action('Close', () => dialog.close())));
   document.body.append(dialog);

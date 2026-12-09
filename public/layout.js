@@ -50,6 +50,27 @@
   const SOURCE_DEFAULTS = { assigned: true, createdIssues: true, assignedMRs: true, wroteMRs: true, reviewing: false };
   const THEMES = ['dark', 'light'];
   const DENSITIES = ['compact', 'normal', 'roomy'];
+  // The whole page's design. The first value of each list is the default.
+  const LOOK = {
+    font: ['system', 'rounded', 'serif', 'mono'],
+    textSize: ['normal', 'small', 'large'],
+    corners: ['normal', 'square', 'round'],
+    background: ['plain', 'glow', 'dots', 'grid', 'stripes'],
+    width: ['full', 'wide', 'narrow'],
+    gap: ['normal', 'tight', 'loose'],
+  };
+  // One section's design. Colors are separate; every key is optional and means "as the page".
+  const STYLE = {
+    border: ['none', 'strong'],
+    corners: ['square', 'round'],
+    padding: ['tight', 'roomy'],
+    shadow: ['none', 'soft', 'strong'],
+    title: ['hidden'],
+    titleSize: ['small', 'large'],
+    textSize: ['small', 'large'],
+    align: ['center', 'right'],
+  };
+  const STYLE_COLORS = ['background', 'text', 'accent'];
 
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -112,6 +133,11 @@
     for (const k of CARD_PARTS) card[k] = !(isObj(src.card) && src.card[k] === false);
     const l = isObj(src.look) ? src.look : {};
     const look = { theme: pick(l.theme, THEMES, 'dark'), accent: color(l.accent, DEFAULT_ACCENT), density: pick(l.density, DENSITIES, 'normal') };
+    for (const [k, list] of Object.entries(LOOK)) look[k] = pick(l[k], list, list[0]);
+    look.backgroundColor = color(l.backgroundColor, null);
+    look.name = text(typeof l.name === 'string' ? l.name.replace(/\s+/g, ' ') : '', 40);
+    look.stats = l.stats !== false;
+    look.filters = l.filters !== false;
     const page = sanitizePage(src.page, new Set(columns.map((c) => c.id)));
     return { v: 2, sources, columns, urgent, rules, card, look, page };
   }
@@ -130,7 +156,21 @@
     dueSoon: { name: 'Due soon', about: 'Work items due soon, and overdue ones.', w: 4, h: 6, minW: 3, minH: 3 },
     notes: { name: 'Notes', about: 'Your own text, saved with your board.', w: 4, h: 6, minW: 2, minH: 3 },
     links: { name: 'Links', about: 'Your bookmarks.', w: 4, h: 5, minW: 2, minH: 3 },
+    heading: { name: 'Heading', about: 'A title for your page or a part of it.', w: 12, h: 2, minW: 2, minH: 1 },
+    text: { name: 'Text', about: 'A paragraph that stays as you wrote it.', w: 6, h: 3, minW: 2, minH: 1 },
+    spacer: { name: 'Spacer', about: 'Empty room, or a dividing line.', w: 12, h: 1, minW: 1, minH: 1 },
   };
+  const HEADING_SIZES = ['large', 'small', 'medium', 'xl'];
+  function sectionStyle(input) {
+    const src = isObj(input) ? input : {};
+    const style = {};
+    for (const k of STYLE_COLORS) {
+      if (k === 'background' && src[k] === 'none') style[k] = 'none';
+      else if (color(src[k], null)) style[k] = color(src[k], null);
+    }
+    for (const [k, list] of Object.entries(STYLE)) if (list.includes(src[k])) style[k] = src[k];
+    return style;
+  }
   const MAX_BLOCKS = 24;
   const int = (v, min, max, fallback) => (Number.isInteger(v) ? Math.min(max, Math.max(min, v)) : fallback);
 
@@ -142,6 +182,9 @@
       case 'reviewList': return { column: laneIds.has(src.column) || src.column === 'urgent' ? src.column : laneIds.has('review') ? 'review' : [...laneIds][0] || 'urgent' };
       case 'dueSoon': return { days: int(src.days, 1, 90, 14) };
       case 'notes': return { text: typeof src.text === 'string' ? src.text.slice(0, 5000) : '' };
+      case 'heading': return { text: text(src.text, 80) || 'Heading', size: pick(src.size, HEADING_SIZES, 'large'), sub: text(src.sub, 160) };
+      case 'text': return { text: typeof src.text === 'string' ? src.text.slice(0, 2000) : '' };
+      case 'spacer': return { line: src.line === true };
       case 'links': {
         const items = [];
         for (const l of Array.isArray(src.items) ? src.items.slice(0, 30) : []) {
@@ -172,6 +215,7 @@
       const title = text(b.title, 40);
       if (title) block.title = title;
       block.settings = sectionSettings(b.type, b.settings, laneIds);
+      block.style = sectionStyle(b.style);
       blocks.push(block);
     }
     return { blocks: settle(blocks) };
@@ -266,12 +310,22 @@
   const lanes = (layout) => layout.columns;
 
   const clone = (x) => JSON.parse(JSON.stringify(x));
-  const block = (id, type, x, y, w, h, settings = {}) => ({ id, type, x, y, w, h, settings });
+  const block = (id, type, x, y, w, h, settings = {}) => ({ id, type, x, y, w, h, settings, style: {} });
   const PAGE_TEMPLATES = {
     classic: { blocks: [block('b1', 'board', 0, 0, 12, 13), block('b2', 'urgent', 0, 13, 12, 5)] },
+    focus: { blocks: [block('b7', 'heading', 0, 0, 8, 2, { text: 'This sprint', size: 'large', sub: '' }), block('b5', 'counters', 8, 0, 4, 2), block('b1', 'board', 0, 2, 12, 13), block('b8', 'text', 0, 15, 6, 3, { text: '' }), block('b2', 'urgent', 6, 15, 6, 5)] },
     sidebar: { blocks: [block('b1', 'board', 0, 0, 9, 13), block('b3', 'notifications', 9, 0, 3, 7, { unreadOnly: false }), block('b4', 'dueSoon', 9, 7, 3, 6, { days: 14 }), block('b2', 'urgent', 0, 13, 12, 5)] },
     review: { blocks: [block('b5', 'counters', 0, 0, 12, 2), block('b3', 'reviewList', 0, 2, 8, 10, { column: 'review' }), block('b4', 'pipelines', 8, 2, 4, 5), block('b6', 'mentions', 8, 7, 4, 5, { pendingOnly: true }), block('b1', 'board', 0, 12, 12, 12), block('b2', 'urgent', 0, 24, 12, 5)] },
     planner: { blocks: [block('b1', 'board', 0, 0, 8, 13), block('b3', 'notes', 8, 0, 4, 7, { text: '' }), block('b4', 'links', 8, 7, 4, 6, { items: [] }), block('b2', 'urgent', 0, 13, 12, 5)] },
+  };
+
+  // Ready-made page designs. They change only the look, never columns or sections.
+  const DESIGNS = {
+    midnight: { look: { theme: 'dark' } },
+    paper: { look: { theme: 'light', accent: '#b45309', font: 'serif', corners: 'square', background: 'plain', width: 'wide', gap: 'loose' } },
+    terminal: { look: { theme: 'dark', accent: '#22c55e', font: 'mono', corners: 'square', background: 'grid', backgroundColor: '#050a06', density: 'compact', gap: 'tight' } },
+    candy: { look: { theme: 'light', accent: '#db2777', font: 'rounded', corners: 'round', background: 'dots', backgroundColor: '#fdf2f8', density: 'roomy' } },
+    ocean: { look: { theme: 'dark', accent: '#38bdf8', font: 'rounded', corners: 'round', background: 'glow', backgroundColor: '#04121f' } },
   };
 
   const col = (id, title, statuses, when = [], c) => ({ id, title, color: c || DEFAULT_COLORS[id] || CUSTOM_COLOR, statuses, when });
@@ -291,5 +345,5 @@
     },
   };
 
-  return { sanitize, place, lanes, matches, compact, reflow, overlaps, SECTIONS, PAGE_TEMPLATES, COLS, PRESETS, META, STATUSES, BUILT_IN, DEFAULT_COLORS, DEFAULT_ACCENT, CARD_PARTS, FIELDS, VALUES, VALUE_NAMES, SOURCES, describe };
+  return { sanitize, place, lanes, matches, compact, reflow, overlaps, SECTIONS, PAGE_TEMPLATES, COLS, PRESETS, META, STATUSES, BUILT_IN, DEFAULT_COLORS, DEFAULT_ACCENT, CARD_PARTS, FIELDS, VALUES, VALUE_NAMES, SOURCES, describe, LOOK, STYLE, STYLE_COLORS, HEADING_SIZES, DESIGNS };
 }));

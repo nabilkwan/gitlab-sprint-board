@@ -4,7 +4,6 @@
 (() => {
   const L = BoardLayout;
   const ROW = 40;
-  const GAP = 14;
   const main = document.querySelector('#page');
   const grid = Object.assign(document.createElement('div'), { className: 'grid' });
   main.replaceChildren(grid);
@@ -94,7 +93,27 @@
     return `<ul class="link-list">${s.items.map((l) => h`<li><a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.title}${raw(ICONS.external)}</a></li>`).join('')}</ul>`;
   }
 
-  const CONTENT = { counters, notifications, mentions, reviewList, pipelines, dueSoon, notes, links };
+  function heading(s) {
+    return h`<div class="hd hd-${s.size}"><h2>${s.text}</h2>${raw(s.sub ? h`<p>${s.sub}</p>` : '')}</div>`;
+  }
+  function text(s) {
+    return s.text ? h`<div class="txt">${s.text}</div>` : empty('Nothing written yet. Edit board to write here.');
+  }
+  const spacer = (s) => `<div class="spacer ${s.line ? 'line' : ''}"></div>`;
+
+  const CONTENT = { counters, notifications, mentions, reviewList, pipelines, dueSoon, notes, links, heading, text, spacer };
+  // Sections without a title bar unless the person gives them one.
+  const BARE = new Set(['heading', 'text', 'spacer']);
+  // A section's own design (layout.js STYLE): options become data attributes, colors become CSS variables.
+  function dress(el, b) {
+    const st = b.style || {};
+    for (const k of Object.keys(L.STYLE)) if (st[k]) el.dataset[k] = st[k];
+    if (st.background === 'none') el.dataset.bg = 'none';
+    else if (st.background) el.style.setProperty('--sec-bg', st.background);
+    if (st.text) el.style.setProperty('--sec-text', st.text);
+    if (st.accent) el.style.setProperty('--accent', st.accent);
+    if (OWN[b.type] && (st.background || st.border || st.shadow)) el.dataset.framed = '';
+  }
   const LIVE = new Set(['counters', 'notifications', 'mentions', 'reviewList', 'pipelines', 'dueSoon']);
 
   // ---------- drawing ----------
@@ -114,6 +133,7 @@
       el.dataset.id = b.id;
       el.setAttribute('aria-label', name(b));
       place(el, b);
+      dress(el, b);
       if (editing) {
         el.tabIndex = 0;
         el.insertAdjacentHTML('beforeend', h`<div class="blk-bar"><span class="blk-handle" aria-hidden="true">⠿</span><span class="blk-name">${name(b)}</span>
@@ -125,7 +145,8 @@
         body.append(OWN[b.type]());
         el.append(body);
       } else {
-        el.insertAdjacentHTML('beforeend', h`<div class="blk-card"><h3 class="blk-title">${name(b)}</h3><div class="blk-body" data-body="${b.id}">${raw(CONTENT[b.type](b.settings, b))}</div></div>`);
+        const title = BARE.has(b.type) && !(b.type === 'text' && b.title) ? '' : h`<h3 class="blk-title">${name(b)}</h3>`;
+        el.insertAdjacentHTML('beforeend', h`<div class="blk-card">${raw(title)}<div class="blk-body" data-body="${b.id}">${raw(CONTENT[b.type](b.settings, b))}</div></div>`);
       }
       return el;
     });
@@ -182,7 +203,8 @@
   // ---------- edit mode: select, drag, resize ----------
 
   let drag = null;
-  const step = () => ({ col: (grid.clientWidth - (L.COLS - 1) * GAP) / L.COLS + GAP, row: ROW + GAP });
+  // The gap comes from the page design (look.gap), so it's read from the grid itself.
+  const step = () => { const gap = parseFloat(getComputedStyle(grid).columnGap) || 0; return { col: (grid.clientWidth - (L.COLS - 1) * gap) / L.COLS + gap, row: ROW + gap }; };
 
   function moved(b, mode, dx, dy) {
     const S = L.SECTIONS[b.type];

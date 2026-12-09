@@ -183,14 +183,16 @@ Every card gets one of these statuses. The default columns show one status each;
 **My board → Edit board** turns the page into a builder, with a settings panel beside it. Changes show as you make them, and **Save** keeps them with your board, so they travel with Export and Import.
 
 - **Sections** sit on a 12-column grid. Drag a section by its bar to move it, and by its corner to resize it. Arrow keys move the selected section, Shift+arrows resize it, and Delete removes it. On phones, sections stack in page order and move with ↑ ↓ in the panel.
-- **Section types:** Board, Urgent, Counters, Notifications, Mentions, Review list (one column), Failing pipelines, Due soon, Notes (your own text, saved as you type) and Links (http and https only).
-- **Templates:** Board, Board with sidebar, Review day and Planner. Your columns, rules, notes and links stay.
+- **Section types:** Board, Urgent, Counters, Notifications, Mentions, Review list (one column), Failing pipelines, Due soon, Notes (your own text, saved as you type), Links (http and https only), Heading (with a line under it and four sizes), Text (a fixed paragraph) and Spacer (empty room or a dividing line).
+- **Templates:** Board, Focus, Board with sidebar, Review day and Planner. Your columns, rules, notes and links stay.
+- **Each section's Style tab:** background (a color or none), text and accent colors, border, corners, padding, shadow, title shown or hidden and its size, text size and alignment. Anything not set follows the page's Look, and one section's style can be put on every section.
 - **Tracks:** what the board fetches. Work items assigned to you or created by you, MRs assigned to you or written by you (all on by default), MRs you are a reviewer on, and up to 5 labels you follow (anywhere, in one project or in one group; open items only, 20 of each per label).
 - **Columns:** each column shows the statuses you tick, and can add **Only if** conditions: label, project, title, severity, priority, your part (assigned, author, reviewer, approved it or not yet), pipeline or status. A card goes in the first column that fits it; columns with conditions are checked first. Tick no status to show any status. Cards that fit no column show in **Not in a column**, and urgent cards go to the Urgent row unless a column ticks Urgent.
 - **Rules:** highlight or hide cards that match a condition, wherever they are.
 - **Cards** chooses what each card shows. **Start from** replaces your columns with Sprint Board, Simple, Kanban or Reviewer (MRs waiting for your review, the ones you approved, and your own work).
 - **Tabs:** clicking a column's tab moves that column to the front for this visit. The saved order comes back on reload.
-- **Look:** dark or light theme, accent color and spacing.
+- **Look:** start from a design (Midnight, Paper, Terminal, Candy or Ocean), then change the board's name, theme, accent color, font (standard, rounded, serif or monospace), text size, corners, page background (plain, glow, dots, grid or stripes, in any color), page width, space between sections, space inside cards, and whether the counters and the search bar show at the top. Fonts are the ones already on your device, and nothing loads from other sites.
+- **Leaving with unsaved changes** asks whether to save them, throw them away, or keep editing.
 
 The server checks every saved layout (`public/layout.js`) and drops anything it doesn't know.
 

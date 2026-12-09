@@ -113,6 +113,25 @@ function toast(msg, isErr) {
   toast.t = setTimeout(() => els.toast.classList.remove('show'), 2600);
 }
 
+// The board's own popup, used instead of the browser's confirm and alert. Resolves with the chosen
+// action's key, or null when closed with Escape. actions: [{ key, label, kind: 'primary' | 'danger' }].
+function ask({ title, text = '', actions = [{ key: 'ok', label: 'OK', kind: 'primary' }] }) {
+  return new Promise((done) => {
+    const d = Object.assign(document.createElement('dialog'), { className: 'dialog ask' });
+    d.setAttribute('aria-label', title);
+    d.innerHTML = h`<form method="dialog">
+      <h3>${title}</h3>${raw(text ? h`<p class="muted">${text}</p>` : '')}
+      <div class="dialog-actions">${raw(actions.map((a) => h`<button class="btn ${a.kind ? `btn-${a.kind}` : ''}" value="${a.key}">${a.label}</button>`).join(''))}</div>
+    </form>`;
+    d.addEventListener('close', () => { d.remove(); done(d.returnValue || null); });
+    document.body.append(d);
+    d.showModal();
+    (d.querySelector('.btn-primary') || d.querySelector('.btn')).focus();
+  });
+}
+// A yes-or-no question; resolves true only for the yes button.
+const sure = async (title, text, yes, kind = 'primary') => (await ask({ title, text, actions: [{ key: 'no', label: 'Cancel' }, { key: 'yes', label: yes, kind }] })) === 'yes';
+
 // ---------- layout: columns, rules, card details and look ----------
 
 function applyLayout(layout) {
@@ -137,6 +156,13 @@ function applyLayout(layout) {
   root.dataset.theme = layout.look.theme;
   root.dataset.density = layout.look.density;
   root.dataset.hide = BoardLayout.CARD_PARTS.filter((k) => !layout.card[k]).join(' ');
+  for (const k of Object.keys(BoardLayout.LOOK)) root.dataset[k === 'background' ? 'pageBg' : k] = layout.look[k];
+  if (layout.look.backgroundColor) root.style.setProperty('--page-bg', layout.look.backgroundColor); else root.style.removeProperty('--page-bg');
+  root.dataset.stats = layout.look.stats ? 'on' : 'off';
+  root.dataset.filters = layout.look.filters ? 'on' : 'off';
+  const brand = document.querySelector('.brand > span');
+  if (brand) brand.textContent = layout.look.name || 'Sprint Board';
+  document.title = layout.look.name || 'Sprint Board';
   window.boardPage?.render();
 }
 // The columns a card can be in, in board order.

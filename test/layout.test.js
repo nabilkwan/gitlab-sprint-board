@@ -37,7 +37,7 @@ test('bad or unknown input is dropped instead of saved', () => {
   assert.deepEqual(s.columns[1].when, [{ field: 'label', op: 'is', value: 'Bug' }]);
   assert.deepEqual(s.rules, [{ field: 'status', op: 'is', value: 'approved', action: 'hide' }]);
   assert.deepEqual(s.sources, { assigned: true, createdIssues: true, assignedMRs: true, wroteMRs: true, reviewing: true, labels: [{ label: 'Type::Bug', scope: 'project', path: 'shop/api', kind: 'issues' }] });
-  assert.deepEqual(s.look, { theme: 'dark', accent: L.DEFAULT_ACCENT, density: 'roomy' });
+  assert.deepEqual(s.look, { ...L.sanitize(null).look, density: 'roomy' });
   assert.equal(s.evil, undefined);
 });
 
@@ -147,4 +147,35 @@ test('a section dropped into a row makes room beside it, and its old neighbour f
 test('checking a layout keeps the gaps the person left, but never overlaps', () => {
   const { page } = L.sanitize({ page: { blocks: [{ id: 'b1', type: 'notes', x: 0, y: 6, w: 4, h: 4 }, { id: 'b2', type: 'links', x: 0, y: 8, w: 4, h: 4 }] } });
   assert.deepEqual(page.blocks.map((b) => [b.id, b.y]), [['b1', 6], ['b2', 10]]);
+});
+
+test('the whole page design is checked, and the default looks as it always did', () => {
+  assert.deepEqual(L.sanitize(null).look, { theme: 'dark', accent: L.DEFAULT_ACCENT, density: 'normal', font: 'system', textSize: 'normal', corners: 'normal', background: 'plain', backgroundColor: null, width: 'full', gap: 'normal', name: '', stats: true, filters: true });
+  const look = L.sanitize({ look: { theme: 'light', font: 'serif', textSize: 'large', corners: 'square', background: 'dots', backgroundColor: '#112233', width: 'narrow', gap: 'loose', name: '  My   review desk  ', stats: false, filters: false, evil: 1 } }).look;
+  assert.deepEqual(look, { theme: 'light', accent: L.DEFAULT_ACCENT, density: 'normal', font: 'serif', textSize: 'large', corners: 'square', background: 'dots', backgroundColor: '#112233', width: 'narrow', gap: 'loose', name: 'My review desk', stats: false, filters: false });
+  assert.equal(L.sanitize({ look: { font: 'url(x)', background: 'url(evil)', backgroundColor: 'red', name: 'A'.repeat(99) } }).look.name.length, 40);
+  assert.equal(L.sanitize({ look: { font: 'url(x)' } }).look.font, 'system');
+  for (const [name, p] of Object.entries(L.DESIGNS)) assert.deepEqual(L.sanitize({ look: p.look }).look, { ...L.sanitize(null).look, ...p.look }, name);
+});
+
+test('every section can be styled, and only known styles are kept', () => {
+  const page = (style) => L.sanitize({ page: { blocks: [{ id: 'b1', type: 'notes', x: 0, y: 0, w: 4, h: 4, style }] } }).page.blocks[0].style;
+  assert.deepEqual(page(undefined), {});
+  assert.deepEqual(page({ background: '#ABCDEF', text: '#000000', accent: '#ff00ff', border: 'strong', corners: 'round', padding: 'roomy', shadow: 'soft', title: 'hidden', titleSize: 'large', textSize: 'small', align: 'center' }),
+    { background: '#abcdef', text: '#000000', accent: '#ff00ff', border: 'strong', corners: 'round', padding: 'roomy', shadow: 'soft', title: 'hidden', titleSize: 'large', textSize: 'small', align: 'center' });
+  assert.deepEqual(page({ background: 'none', border: 'none', text: 'expression(1)', corners: 99, shadow: 'glow', evil: 'x' }), { background: 'none', border: 'none' });
+});
+
+test('heading, text and spacer sections hold only plain text and known options', () => {
+  const blocks = L.sanitize({ page: { blocks: [
+    { id: 'b1', type: 'heading', x: 0, y: 0, w: 12, h: 2, settings: { text: '<b>Sprint 42</b>', size: 'xl', sub: 'Goals for the week' } },
+    { id: 'b2', type: 'text', x: 0, y: 2, w: 6, h: 3, settings: { text: 'Line one\nLine two'.padEnd(3000, '.') } },
+    { id: 'b3', type: 'spacer', x: 6, y: 2, w: 6, h: 1, settings: { line: true } },
+    { id: 'b4', type: 'heading', x: 0, y: 6, w: 12, h: 2, settings: { size: 'huge' } },
+  ] } }).page.blocks;
+  assert.deepEqual(blocks[0].settings, { text: '<b>Sprint 42</b>', size: 'xl', sub: 'Goals for the week' });
+  assert.equal(blocks[1].settings.text.length, 2000);
+  assert.deepEqual(blocks[2].settings, { line: true });
+  assert.deepEqual(blocks[3].settings, { text: 'Heading', size: 'large', sub: '' });
+  assert.equal(blocks[2].h, 1);
 });

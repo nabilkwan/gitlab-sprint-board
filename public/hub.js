@@ -76,7 +76,7 @@
   }
 
   async function act(path, body) {
-    try { await api(path, body); } catch (e) { alert(e.message); }
+    try { await api(path, body); } catch (e) { ask({ title: 'Something went wrong', text: e.message }); }
     await tick();
   }
 
@@ -148,8 +148,8 @@
   const importFile = el('input', { type: 'file', accept: '.json', hidden: true, onchange: async () => {
     const file = importFile.files[0];
     importFile.value = '';
-    if (!file || !confirm('Replace your current board with this file?')) return;
-    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { alert(e instanceof SyntaxError ? "That isn't a Sprint Board file." : e.message); }
+    if (!file || !(await sure('Replace your board?', 'Your current board is replaced with the one in this file.', 'Replace', 'danger'))) return;
+    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { ask({ title: "Couldn't import", text: e instanceof SyntaxError ? "That isn't a Sprint Board file." : e.message }); }
   } });
   const worldButtons = () => [
     importFile,
@@ -164,8 +164,8 @@
       el('div', { className: 'dialog-actions hub-actions' },
         el('button', { className: 'btn', type: 'button', onclick: () => { dialog.close(); boardEditor.open(); } }, 'Edit board'),
         ...worldButtons(),
-        el('button', { className: 'btn', type: 'button', onclick: () => { if (!isPublic || confirm('Sign out? Your board here is deleted. Export it first if you want to keep it.')) act('logout', {}); } }, 'Sign out'),
-        isPublic ? null : el('button', { className: 'btn', type: 'button', onclick: () => { if (confirm('Leave? This machine will need to be let in again.')) act('leave', {}); } }, 'Leave'),
+        el('button', { className: 'btn', type: 'button', onclick: async () => { if (!isPublic || await sure('Sign out?', 'Your board here is deleted. Export it first if you want to keep it.', 'Sign out', 'danger')) act('logout', {}); } }, 'Sign out'),
+        isPublic ? null : el('button', { className: 'btn', type: 'button', onclick: async () => { if (await sure('Leave?', 'This machine will need to be let in again.', 'Leave', 'danger')) act('leave', {}); } }, 'Leave'),
         el('button', { className: 'btn', type: 'button', onclick: () => dialog.close() }, 'Close')));
     badge = el('span', { className: 'badge', hidden: true });
     document.body.append(dialog);
@@ -176,7 +176,7 @@
     const typed = new Map([...machinesBox.querySelectorAll('input')].map((i) => [i.dataset.id, i.value]));
     const focused = machinesBox.contains(document.activeElement) ? document.activeElement.dataset.id : null;
     const me = s.device.id;
-    const btn = (text, path, id, ask) => el('button', { className: 'btn btn-sm', type: 'button', onclick: () => { if (!ask || confirm(ask)) act(path, { id }); } }, text);
+    const btn = (text, path, id, question) => el('button', { className: 'btn btn-sm', type: 'button', onclick: async () => { if (!question || await sure(question, '', text, 'danger')) act(path, { id }); } }, text);
     const alone = s.members.filter((m) => m.status === 'active').length === 1;
 
     const pending = s.pending.map((p) => {

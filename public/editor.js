@@ -8,6 +8,7 @@
   const BOARD_TABS = [['tracks', 'Tracks'], ['columns', 'Columns'], ['rules', 'Rules'], ['cards', 'Cards'], ['start', 'Start from']];
   const TEMPLATE_TEXT = {
     classic: ['Board', 'The board with the urgent row under it.'],
+    focus: ['Focus', 'A heading and counters on top, the board, then a note and the urgent row.'],
     sidebar: ['Board with sidebar', 'Notifications and due dates beside the board.'],
     review: ['Review day', 'Counters, the review list, failing pipelines and mentions first.'],
     planner: ['Planner', 'Notes and links beside the board.'],
@@ -26,6 +27,34 @@
   };
   const SCOPE_NAMES = { anywhere: 'Anywhere you can see', project: 'In one project', group: 'In one group' };
   const KIND_NAMES = { both: 'Work items and MRs', issues: 'Work items only', mrs: 'MRs only' };
+  const DESIGN_TEXT = {
+    midnight: ['Midnight', 'The board as it started.'],
+    paper: ['Paper', 'Light, serif and square, with room to breathe.'],
+    terminal: ['Terminal', 'Green on black, monospace and tight.'],
+    candy: ['Candy', 'Light pink, rounded and roomy.'],
+    ocean: ['Ocean', 'Deep blue with a soft glow.'],
+  };
+  const LOOK_NAMES = {
+    font: { system: 'Standard', rounded: 'Rounded', serif: 'Serif', mono: 'Monospace' },
+    textSize: { small: 'Small', normal: 'Normal', large: 'Large' },
+    corners: { square: 'Square', normal: 'Normal', round: 'Round' },
+    background: { plain: 'Plain', glow: 'Glow', dots: 'Dots', grid: 'Grid', stripes: 'Stripes' },
+    width: { full: 'Full width', wide: 'Wide', narrow: 'Narrow' },
+    gap: { tight: 'Tight', normal: 'Normal', loose: 'Loose' },
+  };
+  const STYLE_NAMES = {
+    border: ['Border', { none: 'None', strong: 'Strong' }],
+    corners: ['Corners', { square: 'Square', round: 'Round' }],
+    padding: ['Padding', { tight: 'Tight', roomy: 'Roomy' }],
+    shadow: ['Shadow', { none: 'None', soft: 'Soft', strong: 'Strong' }],
+    title: ['Title', { hidden: 'Hidden' }],
+    titleSize: ['Title size', { small: 'Small', large: 'Large' }],
+    textSize: ['Text size', { small: 'Small', large: 'Large' }],
+    align: ['Align', { center: 'Center', right: 'Right' }],
+  };
+  // The option each style uses when it isn't set: the page's own design.
+  const STYLE_DEFAULT = { border: 'Normal', corners: 'As the page', padding: 'Normal', shadow: 'As the page', title: 'Shown', titleSize: 'Normal', textSize: 'Normal', align: 'Left' };
+  const STYLE_COLOR_NAMES = { background: 'Background', text: 'Text', accent: 'Accent' };
   const PRESET_TEXT = {
     default: ['Sprint Board', 'The five columns the board started with.'],
     simple: ['Simple', 'Three columns. Everything between starting and done counts as Doing.'],
@@ -40,6 +69,7 @@
   let draft;
   let pageTab = 'sections';
   let boardTab = 'columns';
+  let sectionTab = 'content';
   let selected = null;
 
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -158,11 +188,61 @@
 
   const choice = (name, value, options) => h`<div class="ed-choice" role="radiogroup">${raw(options.map(([v, label]) => h`<label><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''}> ${label}</label>`).join(''))}</div>`;
   function lookTab() {
+    const lk = draft.look;
+    const pickOne = (key) => choice(`look-${key}`, lk[key], Object.entries(LOOK_NAMES[key]));
     return h`
-      <div class="ed-label">Theme</div>${raw(choice('theme', draft.look.theme, [['dark', 'Dark'], ['light', 'Light']]))}
+      <div class="ed-label">Start from a design</div>
+      <div class="ed-designs">${raw(Object.entries(L.DESIGNS).map(([k, d]) => {
+        const look = L.sanitize({ look: d.look }).look;
+        return h`<button class="ed-design" type="button" data-design="${k}" data-d-theme="${look.theme}" style="--d-accent:${look.accent};--d-bg:${look.backgroundColor || (look.theme === 'light' ? '#f4f6fb' : '#0b0e14')}">
+          <span class="ed-design-swatch"><i></i><i></i><i></i></span><b>${DESIGN_TEXT[k][0]}</b><span>${DESIGN_TEXT[k][1]}</span></button>`;
+      }).join(''))}</div>
+      <div class="ed-label">Board name</div>
+      <div class="ed-field"><input type="text" value="${lk.name}" maxlength="40" data-look="name" placeholder="Sprint Board" aria-label="Board name" style="flex:1"></div>
+      <div class="ed-label">Theme</div>${raw(choice('look-theme', lk.theme, [['dark', 'Dark'], ['light', 'Light']]))}
       <div class="ed-label">Accent color</div>
-      <div class="ed-field"><input type="color" value="${draft.look.accent}" data-look="accent" aria-label="Accent color"><button class="btn btn-sm btn-ghost" type="button" data-act="accent-reset">Reset</button></div>
-      <div class="ed-label">Spacing</div>${raw(choice('density', draft.look.density, [['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']]))}`;
+      <div class="ed-field"><input type="color" value="${lk.accent}" data-look="accent" aria-label="Accent color"><button class="btn btn-sm btn-ghost" type="button" data-act="accent-reset">Reset</button></div>
+      <div class="ed-label">Font</div>${raw(pickOne('font'))}
+      <div class="ed-label">Text size</div>${raw(pickOne('textSize'))}
+      <div class="ed-label">Corners</div>${raw(pickOne('corners'))}
+      <div class="ed-label">Background</div>${raw(pickOne('background'))}
+      <div class="ed-field"><input type="color" value="${lk.backgroundColor || (lk.theme === 'light' ? '#f4f6fb' : '#0b0e14')}" data-look="backgroundColor" aria-label="Background color">
+        <span class="muted" style="font-size:12.5px">${lk.backgroundColor ? 'Your own color' : 'The theme’s color'}</span>
+        ${raw(lk.backgroundColor ? '<button class="btn btn-sm btn-ghost" type="button" data-act="bg-reset">Reset</button>' : '')}</div>
+      <div class="ed-label">Page width</div>${raw(pickOne('width'))}
+      <div class="ed-label">Space between sections</div>${raw(pickOne('gap'))}
+      <div class="ed-label">Space inside cards</div>${raw(choice('look-density', lk.density, [['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']]))}
+      <div class="ed-label">Top of the page</div>
+      <label class="ed-check"><input type="checkbox" data-look-flag="stats" ${lk.stats ? 'checked' : ''}> Counters beside the name</label>
+      <label class="ed-check"><input type="checkbox" data-look-flag="filters" ${lk.filters ? 'checked' : ''}> Search and filter bar</label>`;
+  }
+
+  // One section's design. Unset options follow the page's design.
+  function styleTab(b) {
+    const st = b.style || {};
+    const bare = ['heading', 'text', 'spacer'].includes(b.type);
+    const colors = L.STYLE_COLORS.map((k) => {
+      const none = k === 'background' && st.background === 'none';
+      const value = !none && st[k] ? st[k] : k === 'text' ? (draft.look.theme === 'light' ? '#1f2937' : '#e6e9f2') : k === 'accent' ? draft.look.accent : draft.look.theme === 'light' ? '#ffffff' : '#111622';
+      return h`<div class="ed-field ed-color" data-stc-row="${k}">
+        <span class="ed-color-name">${STYLE_COLOR_NAMES[k]}</span>
+        <input type="color" value="${value}" data-stc="${k}" aria-label="${STYLE_COLOR_NAMES[k]} color of this section">
+        <span class="muted" style="font-size:12px">${none ? 'None' : st[k] ? 'Own color' : 'As the page'}</span>
+        ${raw(k === 'background' && !none ? '<button class="btn btn-sm btn-ghost" type="button" data-act="stc-none">None</button>' : '')}
+        ${raw(st[k] ? h`<button class="btn btn-sm btn-ghost" type="button" data-act="stc-reset" data-key="${k}">Reset</button>` : '')}
+      </div>`;
+    }).join('');
+    const options = Object.entries(STYLE_NAMES)
+      .filter(([k]) => !(bare && (k === 'title' || k === 'titleSize')) && !(['board', 'urgent'].includes(b.type) && ['title', 'titleSize', 'padding', 'align'].includes(k)))
+      .map(([k, [label, names]]) => h`<div class="ed-label">${label}</div>${raw(choice(`st-${k}`, st[k] || '', [['', STYLE_DEFAULT[k]], ...Object.entries(names)]))}`).join('');
+    return h`
+      <p class="ed-help">Style this section on its own. Anything left as it is follows the page's Look.</p>
+      <div class="ed-label">Colors</div>${raw(colors)}
+      ${raw(options)}
+      <div class="ed-style-tools">
+        <button class="btn btn-sm" type="button" data-act="style-all">Use this style on every section</button>
+        <button class="btn btn-sm btn-ghost" type="button" data-act="style-clear" ${Object.keys(st).length ? '' : 'disabled'}>Clear this style</button>
+      </div>`;
   }
 
   function startTab() {
@@ -224,6 +304,14 @@
       case 'mentions': return h`<label class="ed-check"><input type="checkbox" data-set="pendingOnly" ${s.pendingOnly !== false ? 'checked' : ''}> Only ones still waiting for you</label>`;
       case 'reviewList': return h`<div class="ed-field"><label for="edCol">Column</label><select id="edCol" data-set="column">${raw(L.lanes(clean()).map((c) => option(c.id, c.title, c.id === s.column)).join('') + option('urgent', clean().urgent.title, s.column === 'urgent'))}</select></div>`;
       case 'dueSoon': return h`<div class="ed-field"><label for="edDays">Show work due in the next</label><input id="edDays" type="number" min="1" max="90" value="${s.days ?? 14}" data-set="days" style="width:70px"> days</div><p class="ed-help">Overdue work always shows.</p>`;
+      case 'heading': return h`
+        <div class="ed-label">Heading</div>
+        <div class="ed-field"><input type="text" value="${s.text}" maxlength="80" data-set="text" aria-label="Heading text" style="flex:1"></div>
+        <div class="ed-label">Line under it</div>
+        <div class="ed-field"><input type="text" value="${s.sub}" maxlength="160" data-set="sub" placeholder="Optional" aria-label="Line under the heading" style="flex:1"></div>
+        <div class="ed-label">Size</div>${raw(choice('hsize', s.size, [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large'], ['xl', 'Extra large']]))}`;
+      case 'text': return h`<textarea class="ed-notes" data-set="text" maxlength="2000" aria-label="Text">${s.text || ''}</textarea><p class="ed-help">Plain text; line breaks stay. Give the section a name above to show a title.</p>`;
+      case 'spacer': return h`<label class="ed-check"><input type="checkbox" data-set="line" ${s.line ? 'checked' : ''}> Show a dividing line</label>`;
       case 'notes': return h`<textarea class="ed-notes" data-set="text" maxlength="5000" aria-label="Note text">${s.text || ''}</textarea><p class="ed-help">You can also type straight into the note on your page when you're not editing.</p>`;
       case 'links': {
         const items = s.items || [];
@@ -247,7 +335,8 @@
       <button class="btn btn-sm btn-ghost ed-back" type="button" data-ed="back">← All sections</button>
       <div class="ed-field"><input type="text" value="${b.title || ''}" maxlength="40" data-sec="title" placeholder="${S.name}" aria-label="Section name" style="flex:1"></div>
       <p class="ed-help">${S.about}</p>
-      ${raw(sectionSettings(b))}
+      ${raw(tabs([['content', 'Content'], ['style', 'Style']], sectionTab, 'data-stab'))}
+      ${raw(sectionTab === 'style' ? styleTab(b) : sectionSettings(b))}
       <button class="btn ed-remove" type="button" data-act="blk-del" data-b="${b.id}">Remove this section</button>`;
   }
 
@@ -260,6 +349,7 @@
     body.scrollTop = top;
   }
   function select(id) {
+    if (id !== selected) sectionTab = 'content';
     selected = id;
     boardTab = 'columns';
     renderBody();
@@ -267,11 +357,11 @@
     boardPage.setEditing(handlers);
     if (id) boardPage.focus(id);
   }
-  function remove(id) {
+  async function remove(id) {
     const b = blockOf(id);
     if (!b) return;
-    if (b.type === 'board' && !confirm("Remove the board? Your columns stay saved, but cards won't show on your page.")) return;
-    if (b.type === 'urgent' && !confirm("Remove the urgent row? Urgent work won't show anywhere on your page.")) return;
+    if (b.type === 'board' && !(await sure('Remove the board?', "Your columns stay saved, but cards won't show on your page.", 'Remove', 'danger'))) return;
+    if (b.type === 'urgent' && !(await sure('Remove the urgent row?', "Urgent work won't show anywhere on your page.", 'Remove', 'danger'))) return;
     draft.page.blocks = draft.page.blocks.filter((x) => x.id !== id);
     if (selected === id) selected = null;
     renderBody();
@@ -322,8 +412,17 @@
     selected = null;
     boardPage.setEditing(null);
   }
-  function close() {
-    if (dirty() && !confirm('Discard the changes you made?')) return;
+  // Closing with unsaved changes asks whether to save them, throw them away, or keep editing.
+  async function close() {
+    if (dirty()) {
+      const choice = await ask({
+        title: 'Save your changes?',
+        text: "You changed your board but haven't saved it. Changes you don't save are lost.",
+        actions: [{ key: 'keep', label: 'Keep editing' }, { key: 'discard', label: "Don't save", kind: 'danger' }, { key: 'save', label: 'Save', kind: 'primary' }],
+      });
+      if (choice === 'save') return save(panel.querySelector('[data-ed=save]'));
+      if (choice !== 'discard') return;
+    }
     leave();
     sprintBoard.preview(saved);
   }
@@ -359,9 +458,14 @@
     else if (rule && (t.dataset.rk === 'value' || t.dataset.rk === 'color') && t.tagName !== 'SELECT') {
       draft.rules[rule.dataset.r][t.dataset.rk] = t.value;
       rule.querySelector('[data-count]').textContent = matchCount(draft.rules[rule.dataset.r]);
-    } else if (t.dataset.look === 'accent') draft.look.accent = t.value;
+    } else if (t.dataset.look) draft.look[t.dataset.look] = t.value;
+    else if (t.dataset.stc) {
+      const b = blockOf(selected);
+      b.style = { ...b.style, [t.dataset.stc]: t.value };
+      t.nextElementSibling.textContent = 'Own color';
+    }
     else if (t.dataset.sec === 'title') blockOf(selected).title = t.value;
-    else if (t.dataset.set === 'text' || t.dataset.set === 'days') blockOf(selected).settings[t.dataset.set] = t.dataset.set === 'days' ? Number(t.value) : t.value;
+    else if (t.dataset.set === 'text' || t.dataset.set === 'sub' || t.dataset.set === 'days') blockOf(selected).settings[t.dataset.set] = t.dataset.set === 'days' ? Number(t.value) : t.value;
     else if (t.dataset.lk) {
       const row = t.closest('[data-link]');
       blockOf(selected).settings.items[row.dataset.link][t.dataset.lk] = t.value;
@@ -392,7 +496,14 @@
     else if (t.dataset.part) draft.card[t.dataset.part] = t.checked;
     else if (t.dataset.set && t.type === 'checkbox') blockOf(selected).settings[t.dataset.set] = t.checked;
     else if (t.dataset.set === 'column') blockOf(selected).settings.column = t.value;
-    else if (t.name === 'theme' || t.name === 'density') draft.look[t.name] = t.value;
+    else if (t.name?.startsWith('look-')) draft.look[t.name.slice(5)] = t.value;
+    else if (t.dataset.lookFlag) draft.look[t.dataset.lookFlag] = t.checked;
+    else if (t.name === 'hsize') blockOf(selected).settings.size = t.value;
+    else if (t.name?.startsWith('st-')) {
+      const b = blockOf(selected);
+      b.style = { ...b.style };
+      if (t.value) b.style[t.name.slice(3)] = t.value; else delete b.style[t.name.slice(3)];
+    } else if (t.dataset.stc || t.dataset.look === 'backgroundColor') { /* colors already applied while picking; redraw the labels */ }
     else return;
     renderBody();
     preview();
@@ -401,6 +512,19 @@
   panel.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.dataset.stab) {
+      sectionTab = t.dataset.stab;
+      renderBody();
+      panel.querySelector(`[data-stab="${sectionTab}"]`)?.focus();
+      return;
+    }
+    if (t.dataset.design) {
+      draft.look = { ...L.sanitize(null).look, name: draft.look.name, ...L.DESIGNS[t.dataset.design].look };
+      toast(`${DESIGN_TEXT[t.dataset.design][0]} design applied. Press Save to keep it.`);
+      renderBody();
+      preview();
+      return;
+    }
     if (t.dataset.ptab || t.dataset.btab) {
       if (t.dataset.ptab) pageTab = t.dataset.ptab; else boardTab = t.dataset.btab;
       panel.querySelector('.ed-body').scrollTop = 0;
@@ -413,7 +537,7 @@
     if (t.dataset.add) {
       const S = L.SECTIONS[t.dataset.add];
       const id = newId('b', draft.page.blocks.map((b) => b.id));
-      draft.page.blocks.push({ id, type: t.dataset.add, x: 0, y: Math.max(0, ...draft.page.blocks.map((b) => b.y + b.h)), w: S.w, h: S.h, settings: {} });
+      draft.page.blocks.push({ id, type: t.dataset.add, x: 0, y: Math.max(0, ...draft.page.blocks.map((b) => b.y + b.h)), w: S.w, h: S.h, settings: {}, style: {} });
       blockOf(id).settings = clean().page.blocks.find((b) => b.id === id).settings;
       preview();
       return select(id);
@@ -430,7 +554,13 @@
     }
     if (t.dataset.ed === 'close') return close();
     if (t.dataset.ed === 'save') return save(t);
-    if (t.dataset.ed === 'reset') { if (confirm('Go back to the board as it started? Nothing is saved until you press Save.')) { draft = clone(L.sanitize(null)); selected = null; render(); preview(); boardPage.setEditing(handlers); } return; }
+    if (t.dataset.ed === 'reset') {
+      sure('Go back to the default board?', 'Your columns, tracking, rules, look and page go back to how they started. Nothing is saved until you press Save.', 'Reset', 'danger').then((yes) => {
+        if (!yes) return;
+        draft = clone(L.sanitize(null)); selected = null; render(); preview(); boardPage.setEditing(handlers);
+      });
+      return;
+    }
     if (t.dataset.preset) {
       const p = clone(L.PRESETS[t.dataset.preset]);
       draft.columns = p.columns;
@@ -471,6 +601,16 @@
       case 'rule-del': draft.rules.splice(r, 1); break;
       case 'rule-add': draft.rules.push({ field: 'label', op: 'is', value: '', action: 'highlight', color: '#f5b454' }); break;
       case 'accent-reset': draft.look.accent = L.DEFAULT_ACCENT; break;
+      case 'bg-reset': draft.look.backgroundColor = null; break;
+      case 'stc-reset': { const b = blockOf(selected); b.style = { ...b.style }; delete b.style[t.dataset.key]; break; }
+      case 'stc-none': blockOf(selected).style = { ...blockOf(selected).style, background: 'none' }; break;
+      case 'style-clear': blockOf(selected).style = {}; break;
+      case 'style-all': {
+        const st = blockOf(selected).style || {};
+        for (const b of draft.page.blocks) b.style = clone(st);
+        toast('This style is on every section now. Press Save to keep it.');
+        break;
+      }
       default: if (!t.dataset.preset) return;
     }
     renderBody();
@@ -485,6 +625,8 @@
 
   panel.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    // Without preventDefault the same key press would close the popup close() opens.
+    e.preventDefault();
     e.stopPropagation();
     close();
   });

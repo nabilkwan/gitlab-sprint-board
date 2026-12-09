@@ -137,7 +137,7 @@ const CLOSING_RE = /\b(?:clos(?:e|es|ed|ing)|fix(?:es|ed|ing)?|resolv(?:e|es|ed|
 function homeRefs(mr) {
   const project = projectPathOf(mr.references.full);
   const out = new Set();
-  for (const line of String(mr.description || '').split('\n')) {
+  for (const line of String(mr.description || '').slice(0, 20000).split('\n')) {
     for (const m of line.matchAll(CLOSING_RE)) {
       const rest = m[1];
       for (const u of rest.matchAll(/https?:\/\/[^/\s]+\/([^\s)\]]+?)\/-\/(?:issues|work_items)\/(\d+)/g)) out.add(`${u[1]}#${u[2]}`);
@@ -190,7 +190,7 @@ function noteEvents(notes) {
     const base = { id: n.id, at: n.created_at, by: n.author.username, name: n.author.name, bot: isBot(n.author) };
     // People's comments are already in othersNotes; bot comments (CodeRabbit) are emailed too, so list them as bot items.
     if (!n.system) { if (base.bot) out.push({ ...base, kind: 'comment', text: 'commented on', excerpt: excerpt(n.body) }); continue; }
-    const body = String(n.body).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const body = String(n.body).slice(0, 4000).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const rule = EVENT_RULES.find(([re]) => re.test(body));
     if (!rule) continue;
     // "Assigned to me" and "review requested from me" already arrive as GitLab to-dos.
@@ -309,7 +309,8 @@ function classifyMR(mr, discussions, approvals) {
 }
 
 function excerpt(body) {
-  return String(body || '')
+  // A huge crafted comment would make the patterns below take minutes.
+  return String(body || '').slice(0, 4000)
     .replace(/!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?/g, '[image]')
     .replace(/<[^>]+>/g, ' ')
     .replace(/^>.*$/gm, '')
@@ -701,7 +702,7 @@ const WEB_RE = WEB.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const UPLOAD_URL_RE = new RegExp(`${WEB_RE}/(?:-/project/(\\d+)|([\\w.-]+(?:/[\\w.-]+)+?))/uploads/([0-9a-f]{32})/([^"?#\\s]+)`, 'g');
 function proxyUploads(html) {
   const out = html.replace(UPLOAD_URL_RE, (_, id, projPath, secret, file) => `/api/upload/${id || enc(projPath)}/${secret}/${file}`);
-  return out.replace(/<(img|video|source)\b([^>]*)>/g, (tag, name, attrs) => {
+  return out.replace(/<(img|video|source)\b([^<>]*)>/g, (tag, name, attrs) => {
     const ds = attrs.match(/\sdata-src="([^"]*)"/);
     const src = (ds || attrs.match(/\ssrc="([^"]*)"/) || [])[1] || '';
     // Images hosted outside GitLab (e.g. CodeRabbit badges) are not fetched; show their alt text instead.
@@ -821,7 +822,7 @@ async function mrFiles(projectId, iid) {
 async function jobLog(projectId, jobId, lines = 200) {
   const res = await gl(`/projects/${projectId}/jobs/${jobId}/trace`, { raw: true });
   const text = (await res.text())
-    .replace(/section_(start|end):\d+:[\w.-]+(\[[^\]]*\])?\r?/g, '')
+    .replace(/section_(start|end):\d+:[\w.-]{1,200}(\[[^\]\n]{0,200}\])?\r?/g, '')
     .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
     .replace(/\r(?!\n)/g, '\n');
   // Runner log lines start with "<timestamp> <stream id><O|E>[+] "; keep only the message.
@@ -897,7 +898,7 @@ async function buildThreads(discussions, project) {
     const first = d.notes[0];
     if (!first) continue;
     if (first.system) {
-      if (SYSTEM_EVENT_RE.test(first.body)) events.push({ id: first.id, by: first.author.username, at: first.created_at, text: excerpt(first.body.replace(/<[^>]+>/g, ' ')) });
+      if (SYSTEM_EVENT_RE.test(first.body)) events.push({ id: first.id, by: first.author.username, at: first.created_at, text: excerpt(first.body) });
       continue;
     }
     threads.push({

@@ -168,7 +168,7 @@
         el('button', { className: 'btn', type: 'button', onclick: () => dialog.close() }, 'Close')));
     badge = el('span', { className: 'badge', hidden: true });
     document.body.append(dialog);
-    document.querySelector('.filterbar').append(el('button', { className: 'btn', type: 'button', id: 'machinesBtn', onclick: () => dialog.showModal() }, isPublic ? 'My world' : 'Machines ', badge));
+    document.querySelector('#refreshBtn').before(el('button', { className: 'btn', type: 'button', id: 'machinesBtn', onclick: () => dialog.showModal() }, isPublic ? 'My world' : 'Machines ', badge));
   }
 
   function renderMachines(s) {

@@ -62,7 +62,7 @@
   document.body.append(dialog);
   const open = action('My world', () => dialog.showModal());
   open.id = 'worldBtn';
-  document.querySelector('.filterbar').append(open);
+  document.querySelector('#refreshBtn').before(open);
 
   async function check() {
     let s;

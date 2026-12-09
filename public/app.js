@@ -219,17 +219,22 @@ function renderBoard() {
 
   const urgent = byCol.urgent;
   const urgentHtml = h`
-    <section class="urgent-lane column ${urgent.length ? '' : 'is-empty'}" data-col="urgent">
+    <section class="urgent-lane column ${urgent.length ? '' : 'is-empty'} ${ui.urgentFolded ? 'folded' : ''}" data-col="urgent">
       <div class="column-head">
         <span class="column-dot"></span>
         <span class="column-title">Urgent</span>
         <span class="column-hint" style="padding:0;margin:0">${urgent.length ? COLUMN_META.urgent.hint : 'No severity 4–5 work items, and nothing called back after approval'}</span>
         <span class="column-count">${urgent.length}</span>
+        ${raw(urgent.length ? h`<button class="btn btn-sm btn-ghost urgent-fold" type="button" data-fold-urgent aria-expanded="${ui.urgentFolded ? 'false' : 'true'}">${ui.urgentFolded ? 'Show' : 'Fold'}</button>` : '')}
       </div>
       ${raw(urgent.length ? `<div class="urgent-body">${urgent.map(renderCard).join('')}</div>` : '')}
     </section>`;
 
-  els.board.innerHTML = '<div class="lanes">' + ui.board.columns.map((col) => {
+  // On narrow screens the columns scroll sideways, one or a few at a time; tabs jump between them.
+  const scrolled = $('.lanes', els.board)?.scrollLeft || 0;
+  const tabs = h`<nav class="lane-tabs" aria-label="Columns">${raw(ui.board.columns.map((col) => h`
+    <button type="button" class="lane-tab" data-goto="${col}" style="--col: var(--c-${col})"><span class="column-dot"></span>${COLUMN_META[col].title}<span class="n">${byCol[col].length}</span></button>`).join(''))}</nav>`;
+  els.board.innerHTML = tabs + '<div class="lanes">' + ui.board.columns.map((col) => {
     const cards = byCol[col];
     return h`
       <section class="column" data-col="${col}" style="--col: var(--c-${col})">
@@ -244,7 +249,40 @@ function renderBoard() {
         </div>
       </section>`;
   }).join('') + '</div>' + urgentHtml;
+  const lanes = $('.lanes', els.board);
+  lanes.scrollLeft = scrolled;
+  lanes.addEventListener('scroll', markLaneTab, { passive: true });
+  markLaneTab();
 }
+
+// Highlights the tab of the column that is most in view.
+function markLaneTab() {
+  const lanes = $('.lanes', els.board);
+  if (!lanes) return;
+  const left = lanes.getBoundingClientRect().left;
+  let best = null;
+  for (const c of lanes.children) { const d = Math.abs(c.getBoundingClientRect().left - left); if (!best || d < best.d) best = { d, col: c.dataset.col }; }
+  for (const t of els.board.querySelectorAll('.lane-tab')) {
+    const on = t.dataset.goto === best?.col;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-current', on ? 'true' : 'false');
+  }
+}
+els.board.addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-goto]');
+  if (tab) {
+    const lanes = $('.lanes', els.board);
+    const col = lanes.querySelector(`[data-col="${tab.dataset.goto}"]`);
+    lanes.scrollTo({ left: col.offsetLeft - lanes.offsetLeft - parseFloat(getComputedStyle(lanes).paddingLeft), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    return;
+  }
+  if (e.target.closest('[data-fold-urgent]')) {
+    ui.urgentFolded = !ui.urgentFolded;
+    localStorage.setItem('urgentFolded', ui.urgentFolded);
+    renderBoard();
+  }
+});
 
 function renderCard(card) {
   const live = liveMRs(card);
@@ -1432,6 +1470,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (document.querySelector('dialog[open]')) return;
     if (!nt.panel.hidden) { nt.panel.hidden = true; nt.btn.setAttribute('aria-expanded', 'false'); return; }
+    if (closeMenus()) return;
     if (ui.openCardId) closeDrawer();
     else if (typing) document.activeElement.blur();
   }
@@ -1446,6 +1485,34 @@ document.addEventListener('keydown', (e) => {
 });
 
 if (localStorage.getItem('showDone') === 'false') els.showDone.checked = false;
+// Urgent starts folded on phones, until the person chooses.
+ui.urgentFolded = localStorage.getItem('urgentFolded') === null ? matchMedia('(max-width: 760px)').matches : localStorage.getItem('urgentFolded') === 'true';
+
+// ---------- phone menus: the top bar's buttons and the filters fold away ----------
+const menus = [[$('#menuBtn'), $('#topActions')], [$('#filtersBtn'), $('.filterbar')]];
+function closeMenus(except) {
+  let closed = false;
+  for (const [btn, box] of menus) {
+    if (box === except || !box.classList.contains('open')) continue;
+    box.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+    closed = true;
+  }
+  return closed;
+}
+for (const [btn, box] of menus) {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeMenus(box);
+    const open = box.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(open));
+  });
+}
+// Choosing a menu item, or tapping anywhere else, closes the top menu.
+document.addEventListener('click', (e) => {
+  const top = $('#topActions');
+  if (top.classList.contains('open') && (!top.contains(e.target) || e.target.closest('button'))) closeMenus($('.filterbar'));
+});
 ui.unresolvedOnly = localStorage.getItem('unresolvedOnly') === 'true';
 setInterval(() => { if (!ui.failures) { if (!document.hidden) { load(false, false); loadMentions(false); } loadNotifs(false); } }, POLL_MS);
 loadNotifs(false);

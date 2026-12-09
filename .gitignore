@@ -3,3 +3,13 @@ node_modules/
 config.json
 .claude/
 .mcp.json
+hub.config.json
+*.pem
+*.key
+.worktrees/
+public.config.json
+deploy/.env
+deploy/public.config.json
+cloudflare/node_modules/
+cloudflare/.wrangler/
+cloudflare/.dev.vars

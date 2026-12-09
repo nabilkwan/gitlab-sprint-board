@@ -1,5 +1,5 @@
 'use strict';
-// Cloudflare version: the sign-in page, and on the board the sync status and the My world panel.
+// Cloudflare version: the sign-in page, and on the board the sync status and the My board panel.
 (() => {
   const gate = document.querySelector('#gate');
   function el(tag, props = {}, ...children) {
@@ -40,27 +40,28 @@
     button.click();
   });
 
-  // ---------- My world ----------
+  // ---------- My board ----------
   const note = el('p');
   const importFile = el('input', { type: 'file', accept: '.json', hidden: true, onchange: async () => {
     const file = importFile.files[0];
     importFile.value = '';
-    if (!file || !confirm('Replace your current world with this file?')) return;
-    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { alert(e instanceof SyntaxError ? "That isn't a Sprint Board world file." : e.message); }
+    if (!file || !confirm('Replace your current board with this file?')) return;
+    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { alert(e instanceof SyntaxError ? "That isn't a Sprint Board file." : e.message); }
   } });
   const action = (text, onclick) => el('button', { className: 'btn', type: 'button', onclick }, text);
   const dialog = el('dialog', { className: 'dialog' },
-    el('h3', {}, 'My world'), note,
+    el('h3', {}, 'My board'), note,
     el('div', { className: 'dialog-actions hub-actions' }, importFile,
-      action('Export world', () => { location.href = '/api/hub/world'; }),
-      action('Import world', () => importFile.click()),
+      action('Edit board', () => { dialog.close(); boardEditor.open(); }),
+      action('Export board', () => { location.href = '/api/hub/world'; }),
+      action('Import board', () => importFile.click()),
       action('Sign out', async () => {
         if (!confirm('Sign out? Your board here is deleted. Export it first if you want to keep it.')) return;
         try { await api('logout', {}); location.reload(); } catch (e) { alert(e.message); }
       }),
       action('Close', () => dialog.close())));
   document.body.append(dialog);
-  const open = action('My world', () => dialog.showModal());
+  const open = action('My board', () => dialog.showModal());
   open.id = 'worldBtn';
   document.querySelector('#refreshBtn').before(open);
 
@@ -69,7 +70,7 @@
     try { s = await api('state'); } catch { return; }
     if (s.stage !== 'ready') { location.reload(); return; }
     warning.hidden = s.syncOk;
-    note.textContent = `Signed in as @${s.username}. Your board and GitLab access are wiped from this site at ${new Date(s.ends).toLocaleString()}. Export your world to keep it.`;
+    note.textContent = `Signed in as @${s.username}. Your board and GitLab access are wiped from this site at ${new Date(s.ends).toLocaleString()}. Export your board to keep it.`;
   }
   setInterval(check, 30000);
   check();

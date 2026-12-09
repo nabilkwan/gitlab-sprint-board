@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
-const { startHub, issue } = require('./helpers');
+const { startHub, issue, mrFor } = require('./helpers');
 
 const HOUR = 3600 * 1000;
 const people = () => ({
@@ -143,4 +143,52 @@ test('the number of visitors is capped', async (t) => {
   const h = await open(t, { config: { maxVisitors: 1 } });
   await visitor(h);
   assert.equal((await h.machine('x').post('/api/hub/login', { token: 'tokB' })).status, 429);
+});
+
+test('the board fetches what the layout tracks: MRs you review and labels you follow', async (t) => {
+  const label = (i, labels, project = 'demo/app') => ({ ...issue(i, `Labelled ${i}`, 'carol'), labels, references: { full: `${project}#${i}` } });
+  const tokens = people();
+  tokens.tokA.reviewing = [mrFor(31, 'Carol MR to review', 'alice')];
+  tokens.tokA.approvals = ['alice'];
+  tokens.tokA.labelled = [label(41, ['Team::Pay']), label(42, ['Team::Pay'], 'other/app'), label(43, ['Other'])];
+  const h = await open(t, { tokens });
+  const a = await visitor(h);
+  const titles = async () => (await a.get('/api/board')).data.cards.map((c) => c.title).sort();
+  assert.deepEqual(await titles(), ['Alice work']);
+
+  const res = await a.post('/api/layout', { layout: { sources: { reviewing: true, labels: [{ label: 'Team::Pay', scope: 'anywhere' }] } } });
+  assert.equal(res.data.refetch, true);
+  const cards = (await a.get('/api/board')).data.cards;
+  assert.deepEqual(cards.map((c) => c.title).sort(), ['Alice work', 'Carol MR to review', 'Labelled 41', 'Labelled 42']);
+  assert.deepEqual(cards.find((c) => c.title === 'Carol MR to review').roles, { assigned: false, wrote: false, reviewing: true, approved: true });
+  assert.equal(cards.find((c) => c.title === 'Alice work').roles.reviewing, false);
+
+  await a.post('/api/layout', { layout: { sources: { assigned: false, labels: [{ label: 'Team::Pay', scope: 'project', path: 'other/app', kind: 'issues' }] } } });
+  assert.deepEqual(await titles(), ['Labelled 42']);
+  assert.equal((await a.post('/api/layout', { layout: { sources: { assigned: false, labels: [{ label: 'Team::Pay', scope: 'project', path: 'other/app', kind: 'issues' }] }, look: { theme: 'light' } } })).data.refetch, false);
+});
+
+test('a saved layout is cleaned, kept with the world, and lets cards move into your own columns', async (t) => {
+  const h = await open(t);
+  const a = await visitor(h);
+  const res = await a.post('/api/layout', { layout: { columns: [{ id: 'x1', title: 'Payments', color: '#ff0000', statuses: [] }, { id: 'review', title: 'With reviewer', color: 'url(evil)' }], look: { theme: 'light' }, evil: 1 } });
+  assert.equal(res.status, 200);
+  const board = (await a.get('/api/board')).data;
+  assert.equal(board.layout.columns[0].title, 'Payments');
+  assert.equal(board.layout.columns[1].color, '#b18cff');
+  assert.equal(board.layout.look.theme, 'light');
+  assert.equal(board.layout.evil, undefined);
+  const card = board.cards[0];
+  assert.equal((await a.post('/api/move', { cardId: card.id, column: 'x1', auto: card.auto })).status, 200);
+  assert.equal((await a.post('/api/move', { cardId: card.id, column: 'x7', auto: card.auto })).status, 400);
+  assert.equal((await a.post('/api/layout', { layout: 'x' })).status, 400);
+
+  const file = (await a.get('/api/hub/world')).data;
+  await a.post('/api/hub/logout');
+  const again = await visitor(h);
+  assert.equal((await again.get('/api/board')).data.layout, null);
+  assert.equal((await again.post('/api/hub/world', file)).status, 200);
+  const back = (await again.get('/api/board')).data;
+  assert.equal(back.layout.columns[0].title, 'Payments');
+  assert.equal(back.cards[0].column, 'x1');
 });

@@ -145,13 +145,16 @@ test('saved data is encrypted', async (t) => {
   await a.signIn('alice');
   const card = (await a.get('/api/board')).data.cards[0];
   await a.post('/api/move', { cardId: card.id, column: 'review', auto: card.auto });
+  assert.equal((await a.post('/api/layout', { layout: { columns: [{ id: 'x1', title: 'Payments-column' }] } })).status, 200);
+  assert.equal((await a.get('/api/board')).data.layout.columns[0].title, 'Payments-column');
+  for (const file of ['/layout.js', '/editor.js']) assert.equal((await a.get(file)).status, 200, file);
   await sleep(1000);
   site.stop();
   await sleep(500);
   const files = fs.readdirSync(path.join(site.dir, 'state'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
   const disk = Buffer.concat(files.map((f) => fs.readFileSync(path.join(f.parentPath, f.name)))).toString('latin1');
   assert.match(disk, /sealed/);
-  for (const secret of ['access-alice', 'refresh-alice', 'alice', 'demo/app', 'secret work', gitlab.url, ...[...a.jar.values()].map((v) => v.split('.')[0])]) assert.ok(!disk.includes(secret), secret);
+  for (const secret of ['access-alice', 'refresh-alice', 'alice', 'Payments-column', 'demo/app', 'secret work', gitlab.url, ...[...a.jar.values()].map((v) => v.split('.')[0])]) assert.ok(!disk.includes(secret), secret);
 });
 
 test('each board syncs on its own timer, only while it is open', async (t) => {

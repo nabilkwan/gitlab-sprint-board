@@ -118,7 +118,7 @@ export class World extends DurableObject {
 
   async hub(m, method, path, body) {
     if (method === 'GET' && path === '/api/hub/state') return json(200, { stage: 'ready', username: m.session.username, gitlab: m.session.gitlab, ends: new Date(m.ends).toISOString(), syncOk: m.syncOk });
-    if (method === 'GET' && path === '/api/hub/world') return json(200, { app: 'sprint-board', version: 1, gitlab: m.session.gitlab, state: cleanState(m.saved || {}) }, { 'Content-Disposition': 'attachment; filename="sprint-board-world.json"' });
+    if (method === 'GET' && path === '/api/hub/world') return json(200, { app: 'sprint-board', version: 1, gitlab: m.session.gitlab, state: cleanState(m.saved || {}) }, { 'Content-Disposition': 'attachment; filename="sprint-board.json"' });
     if (method === 'POST' && path === '/api/hub/logout') { await this.wipe(); return json(200, { ok: true }); }
     if (method === 'POST' && path === '/api/hub/world') {
       let file = null;

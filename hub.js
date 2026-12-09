@@ -110,7 +110,7 @@ function createHub({ config, dataDir, log = console.log, now = Date.now, allowSe
     if (p === '/api/hub/world') {
       if (stageOf(who) !== 'ready') return send(res, 401, { error: 'Sign in first' });
       if (req.method === 'GET') {
-        res.setHeader('Content-Disposition', 'attachment; filename="sprint-board-world.json"');
+        res.setHeader('Content-Disposition', 'attachment; filename="sprint-board.json"');
         return send(res, 200, worlds.exportWorld(who.device));
       }
       if (req.method === 'POST') {

@@ -128,7 +128,7 @@ cp public.config.example.json public.config.json
 HUB_CONFIG=public.config.json node hub.js    # http://[::1]:4891
 ```
 
-Anyone can sign in, without approval. Sessions, tokens and boards are kept in memory only and wiped 24 hours after sign-in or on a restart. **My world** exports a board to a file that can be imported next time. Signing out or the 24-hour wipe doesn't revoke the token in GitLab.
+Anyone can sign in, without approval. Sessions, tokens and boards are kept in memory only and wiped 24 hours after sign-in or on a restart. **My board** exports a board to a file that can be imported next time. Signing out or the 24-hour wipe doesn't revoke the token in GitLab.
 
 | Key | Meaning |
 |---|---|
@@ -160,9 +160,11 @@ Each board runs in its own thread with a memory limit: one that hangs or runs ou
 
 ## How cards are placed
 
-### Columns
+### Statuses
 
-| Column | Rule |
+Every card gets one of these statuses. The default columns show one status each; your own columns can show several (see **Build your own page**).
+
+| Status | Rule |
 |---|---|
 | Haven't started | No MR and no `<iid>-*` branch |
 | In progress | A `<iid>-*` branch exists (local clone or GitLab), no MR yet |
@@ -173,7 +175,24 @@ Each board runs in its own thread with a memory limit: one that hangs or runs ou
 - The assignee doesn't move a card. When a reviewer assigns the MR back to you, it stays in Review with a **needs you** flag.
 - Bots (`botPattern`) never count as reviewers, commenters or approvers.
 - **In progress** detection runs only for cards without an MR. It looks for `<iid>-*` branches in the work item's own repo: in the local clone from `localFolders`, and through GitLab's branch search. It misses branches in a different repo, repos not in `localFolders`, and branches without the number prefix; drag the card in those cases.
-- **Manual moves:** dragging overrides the column until the computed status changes (e.g. an MR appears), then the card follows the rules again.
+- **In progress on the hub and Cloudflare:** the server can't see your laptop, so only branches pushed to GitLab count there. `localFolders` only works when the board runs on the machine with the clones.
+- **Manual moves:** dragging overrides the column until the computed status changes (e.g. an MR appears), then the card follows its columns again.
+
+### Build your own page (hub and Cloudflare)
+
+**My board → Edit board** turns the page into a builder, with a settings panel beside it. Changes show as you make them, and **Save** keeps them with your board, so they travel with Export and Import.
+
+- **Sections** sit on a 12-column grid. Drag a section by its bar to move it, and by its corner to resize it. Arrow keys move the selected section, Shift+arrows resize it, and Delete removes it. On phones, sections stack in page order and move with ↑ ↓ in the panel.
+- **Section types:** Board, Urgent, Counters, Notifications, Mentions, Review list (one column), Failing pipelines, Due soon, Notes (your own text, saved as you type) and Links (http and https only).
+- **Templates:** Board, Board with sidebar, Review day and Planner. Your columns, rules, notes and links stay.
+- **Tracks:** what the board fetches. Work items assigned to you or created by you, MRs assigned to you or written by you (all on by default), MRs you are a reviewer on, and up to 5 labels you follow (anywhere, in one project or in one group; open items only, 20 of each per label).
+- **Columns:** each column shows the statuses you tick, and can add **Only if** conditions: label, project, title, severity, priority, your part (assigned, author, reviewer, approved it or not yet), pipeline or status. A card goes in the first column that fits it; columns with conditions are checked first. Tick no status to show any status. Cards that fit no column show in **Not in a column**, and urgent cards go to the Urgent row unless a column ticks Urgent.
+- **Rules:** highlight or hide cards that match a condition, wherever they are.
+- **Cards** chooses what each card shows. **Start from** replaces your columns with Sprint Board, Simple, Kanban or Reviewer (MRs waiting for your review, the ones you approved, and your own work).
+- **Tabs:** clicking a column's tab moves that column to the front for this visit. The saved order comes back on reload.
+- **Look:** dark or light theme, accent color and spacing.
+
+The server checks every saved layout (`public/layout.js`) and drops anything it doesn't know.
 
 ### Grouping work items and MRs (by links, never by title)
 

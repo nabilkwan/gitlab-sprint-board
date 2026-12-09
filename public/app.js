@@ -1,13 +1,7 @@
 'use strict';
 
-const COLUMN_META = {
-  notStarted: { title: "Haven't started", hint: 'No branch and no MR yet' },
-  inProgress: { title: 'In progress', hint: 'Branch exists, no MR yet' },
-  created: { title: 'Created MR', hint: 'MR open, not picked up for review' },
-  review: { title: 'Review', hint: 'With the reviewer, not cleared to merge' },
-  approved: { title: 'Approved', hint: 'Cleared to merge, or merged' },
-  urgent: { title: 'Urgent', hint: 'Severity 4–5, or cleared to merge and then called back with a problem' },
-};
+// Column names, hints and colors come from the person's layout (layout.js); applyLayout() fills this in.
+let COLUMN_META = {};
 const POLL_MS = 60 * 1000;
 const RETRY_MS = [5000, 15000, 30000, 60000];
 
@@ -19,6 +13,14 @@ const els = {
   trackBtn: $('#trackBtn'), trackDialog: $('#trackDialog'), trackForm: $('#trackForm'), trackInput: $('#trackInput'),
   trackError: $('#trackError'), trackCancel: $('#trackCancel'), toast: $('#toast'),
 };
+
+// The urgent row is drawn apart from the columns, so the page can place each in its own section.
+els.urgent = Object.assign(document.createElement('div'), { className: 'urgent-wrap' });
+// Card clicks, drags and keys work the same in the columns and in the urgent row.
+function onCards(type, fn) {
+  els.board.addEventListener(type, fn);
+  els.urgent.addEventListener(type, fn);
+}
 
 const ui = {
   board: null,
@@ -111,6 +113,69 @@ function toast(msg, isErr) {
   toast.t = setTimeout(() => els.toast.classList.remove('show'), 2600);
 }
 
+// ---------- layout: columns, rules, card details and look ----------
+
+function applyLayout(layout) {
+  ui.layout = layout;
+  const D = BoardLayout.META;
+  const meta = {};
+  for (const c of layout.columns) {
+    // A column made for one status keeps that status's own hint; others say what they show.
+    const shows = c.statuses.length === 1 && !c.when.length ? D[c.statuses[0]].hint : c.statuses.length ? c.statuses.map((st) => D[st].title).join(' + ') : 'Any status';
+    meta[c.id] = { title: c.title, hint: c.when.length ? `${shows}, only if ${c.when.map(BoardLayout.describe).join(' and ')}` : shows };
+  }
+  meta.urgent = { title: layout.urgent.title, hint: D.urgent.hint };
+  meta.tray = { title: D.tray.title, hint: D.tray.hint };
+  COLUMN_META = meta;
+  const root = document.documentElement;
+  // Status chips keep their status color even when no column is named after the status.
+  for (const st of BoardLayout.BUILT_IN) root.style.setProperty(`--c-${st}`, BoardLayout.DEFAULT_COLORS[st]);
+  for (const c of layout.columns) root.style.setProperty(`--c-${c.id}`, c.color);
+  root.style.setProperty('--c-urgent', layout.urgent.color);
+  root.style.setProperty('--c-tray', '#94a3b8');
+  root.style.setProperty('--accent', layout.look.accent);
+  root.dataset.theme = layout.look.theme;
+  root.dataset.density = layout.look.density;
+  root.dataset.hide = BoardLayout.CARD_PARTS.filter((k) => !layout.card[k]).join(' ');
+  window.boardPage?.render();
+}
+// The columns a card can be in, in board order.
+// A board status in words, e.g. "Created MR". Columns can have other names.
+const statusName = (st) => (st === 'urgent' ? ui.layout.urgent.title : BoardLayout.META[st].title);
+// "Not in a column" only counts while a card is in it.
+const shownColumns = () => [...BoardLayout.lanes(ui.layout).map((c) => c.id), 'urgent', ...((ui.board?.cards || []).some((c) => c.view?.column === 'tray') ? ['tray'] : [])];
+// Where the board would put the card if it hadn't been moved by hand.
+const autoColumn = (card) => BoardLayout.place({ ...card, manual: false }, ui.layout).column;
+function placeCards() {
+  for (const c of ui.board?.cards || []) c.view = BoardLayout.place(c, ui.layout);
+}
+applyLayout(BoardLayout.sanitize(null));
+
+// The board editor (editor.js) previews and saves layouts through these.
+window.sprintBoard = {
+  layout: () => ui.layout,
+  preview(layout) {
+    applyLayout(layout);
+    renderBoard();
+    if (ui.openCardId) renderDrawer(false);
+  },
+  async save(layout) {
+    const saved = await api('/api/layout', { layout });
+    this.preview(BoardLayout.sanitize(saved.layout));
+    // What the board tracks changed, so fetch the cards again.
+    if (saved.refetch) load(true, false);
+  },
+  // A section's own content, like a note, saves without redrawing the page.
+  async saveSection(id, settings) {
+    const layout = JSON.parse(JSON.stringify(ui.layout));
+    const block = layout.page.blocks.find((b) => b.id === id);
+    if (!block) return;
+    Object.assign(block.settings, settings);
+    const saved = await api('/api/layout', { layout });
+    if (!ui.editing) ui.layout = BoardLayout.sanitize(saved.layout);
+  },
+};
+
 async function api(path, body) {
   const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const data = await res.json().catch(() => ({}));
@@ -131,6 +196,15 @@ async function load(force, manual = force) {
     const prev = ui.board?.generatedAt;
     ui.board = await api('/api/board' + (force ? '?refresh=1' : ''));
     applyUiSettings(ui.board.ui);
+    // While the editor is open its unsaved preview stays on screen.
+    if (!ui.editing) {
+      // A layout the page can't draw must never stop the board from loading.
+      try { applyLayout(BoardLayout.sanitize(ui.board.layout)); } catch (e) {
+        console.error(e);
+        applyLayout(BoardLayout.sanitize(null));
+        toast("Your saved layout couldn't be shown, so the default board is showing. Edit board and Save to fix it.", true);
+      }
+    }
     ui.lastSync = Date.now();
     ui.failures = 0;
     renderBoard();
@@ -181,7 +255,7 @@ function matchesFilters(card) {
   if (sev === 'none' && card.severityLevel) return false;
   if (sev !== 'all' && sev !== 'none' && (card.severityLevel || 0) < Number(sev)) return false;
   if (!els.showDone.checked && card.done) return false;
-  if (!els.showHidden.checked && card.hidden) return false;
+  if (!els.showHidden.checked && (card.hidden || card.view?.hidden)) return false;
   if (ui.focus === 'needs' && !liveMRs(card).some((m) => m.needsYou)) return false;
   if (ui.focus === 'failed' && !liveMRs(card).some((m) => m.pipeline?.status === 'failed')) return false;
   if (ui.focus === 'new' && !liveMRs(card).some((m) => m.newComments > 0)) return false;
@@ -213,8 +287,13 @@ function renderStats() {
 function renderBoard() {
   if (!ui.board) return;
   renderStats();
-  const byCol = Object.fromEntries([...ui.board.columns, 'urgent'].map((c) => [c, []]));
-  for (const c of [...ui.board.cards].sort(SORTS[els.sort.value] || SORTS.activity)) if (matchesFilters(c)) byCol[c.column]?.push(c);
+  placeCards();
+  const ids = BoardLayout.lanes(ui.layout).map((c) => c.id);
+  const byCol = Object.fromEntries([...ids, 'urgent', 'tray'].map((c) => [c, []]));
+  for (const c of [...ui.board.cards].sort(SORTS[els.sort.value] || SORTS.activity)) if (matchesFilters(c)) byCol[c.view.column]?.push(c);
+  const saved = byCol.tray.length ? [...ids, 'tray'] : ids;
+  // The column picked from the tabs goes first, for this visit only; the saved order stays as it is.
+  const columns = saved.includes(ui.laneFirst) ? [ui.laneFirst, ...saved.filter((c) => c !== ui.laneFirst)] : saved;
   renderBadges();
 
   const urgent = byCol.urgent;
@@ -222,7 +301,7 @@ function renderBoard() {
     <section class="urgent-lane column ${urgent.length ? '' : 'is-empty'} ${ui.urgentFolded ? 'folded' : ''}" data-col="urgent">
       <div class="column-head">
         <span class="column-dot"></span>
-        <span class="column-title">Urgent</span>
+        <span class="column-title">${COLUMN_META.urgent.title}</span>
         <span class="column-hint" style="padding:0;margin:0">${urgent.length ? COLUMN_META.urgent.hint : 'No severity 4–5 work items, and nothing called back after approval'}</span>
         <span class="column-count">${urgent.length}</span>
         ${raw(urgent.length ? h`<button class="btn btn-sm btn-ghost urgent-fold" type="button" data-fold-urgent aria-expanded="${ui.urgentFolded ? 'false' : 'true'}">${ui.urgentFolded ? 'Show' : 'Fold'}</button>` : '')}
@@ -232,9 +311,11 @@ function renderBoard() {
 
   // On narrow screens the columns scroll sideways, one or a few at a time; tabs jump between them.
   const scrolled = $('.lanes', els.board)?.scrollLeft || 0;
-  const tabs = h`<nav class="lane-tabs" aria-label="Columns">${raw(ui.board.columns.map((col) => h`
+  const tabs = h`<nav class="lane-tabs" aria-label="Columns">${raw(saved.map((col) => h`
     <button type="button" class="lane-tab" data-goto="${col}" style="--col: var(--c-${col})"><span class="column-dot"></span>${COLUMN_META[col].title}<span class="n">${byCol[col].length}</span></button>`).join(''))}</nav>`;
-  els.board.innerHTML = tabs + '<div class="lanes">' + ui.board.columns.map((col) => {
+  els.board.style.setProperty('--lanes', columns.length);
+  els.urgent.innerHTML = urgentHtml;
+  els.board.innerHTML = tabs + '<div class="lanes">' + columns.map((col) => {
     const cards = byCol[col];
     return h`
       <section class="column" data-col="${col}" style="--col: var(--c-${col})">
@@ -248,33 +329,66 @@ function renderBoard() {
           ${raw(cards.length ? cards.map(renderCard).join('') : '<div class="column-empty">Nothing here</div>')}
         </div>
       </section>`;
-  }).join('') + '</div>' + urgentHtml;
+  }).join('') + '</div>';
   const lanes = $('.lanes', els.board);
   lanes.scrollLeft = scrolled;
-  lanes.addEventListener('scroll', markLaneTab, { passive: true });
+  lanes.addEventListener('scroll', followSwipe, { passive: true });
   markLaneTab();
+  window.boardPage?.refresh();
 }
 
-// Highlights the tab of the column that is most in view.
+// The highlighted tab is the column you chose. Scrolling sideways doesn't move it, except when only
+// one column fits on screen (phones), where it follows the column you swiped to.
 function markLaneTab() {
-  const lanes = $('.lanes', els.board);
-  if (!lanes) return;
-  const left = lanes.getBoundingClientRect().left;
-  let best = null;
-  for (const c of lanes.children) { const d = Math.abs(c.getBoundingClientRect().left - left); if (!best || d < best.d) best = { d, col: c.dataset.col }; }
-  for (const t of els.board.querySelectorAll('.lane-tab')) {
-    const on = t.dataset.goto === best?.col;
+  const tabs = [...els.board.querySelectorAll('.lane-tab')];
+  if (!tabs.some((t) => t.dataset.goto === ui.laneTab)) ui.laneTab = tabs[0]?.dataset.goto;
+  for (const t of tabs) {
+    const on = t.dataset.goto === ui.laneTab;
     t.classList.toggle('active', on);
     t.setAttribute('aria-current', on ? 'true' : 'false');
   }
 }
-els.board.addEventListener('click', (e) => {
+// Puts a column first and slides every column from where it was to where it is now.
+function bringToFront(col) {
+  const before = new Map([...els.board.querySelectorAll('.lanes > .column')].map((c) => [c.dataset.col, c.getBoundingClientRect().left]));
+  ui.laneTab = col;
+  ui.laneFirst = col;
+  $('.lanes', els.board).scrollLeft = 0;
+  renderBoard();
+  const lanes = $('.lanes', els.board);
+  lanes.scrollLeft = 0;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const slides = [];
+  for (const c of lanes.children) {
+    const from = before.get(c.dataset.col);
+    if (from == null) continue;
+    const dx = from - c.getBoundingClientRect().left;
+    if (dx) slides.push(c.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' }));
+  }
+  // Snap scrolling would chase the sliding columns, so it waits until they are in place.
+  lanes.style.scrollSnapType = 'none';
+  Promise.allSettled(slides.map((a) => a.finished)).then(() => { lanes.style.scrollSnapType = ''; lanes.scrollLeft = 0; });
+}
+let laneScrollTimer;
+function followSwipe() {
+  clearTimeout(laneScrollTimer);
+  laneScrollTimer = setTimeout(() => {
+    const lanes = $('.lanes', els.board);
+    const first = lanes?.firstElementChild;
+    if (!first || first.offsetWidth < lanes.clientWidth * 0.75) return;
+    // Layout positions, so a column still sliding into place doesn't count as where it is.
+    let best = null;
+    for (const c of lanes.children) { const d = Math.abs(c.offsetLeft - first.offsetLeft - lanes.scrollLeft); if (!best || d < best.d) best = { d, col: c.dataset.col }; }
+    ui.laneTab = best.col;
+    markLaneTab();
+    els.board.querySelector(`.lane-tab[data-goto="${best.col}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, 120);
+}
+onCards('click', (e) => {
   const tab = e.target.closest('[data-goto]');
   if (tab) {
-    const lanes = $('.lanes', els.board);
-    const col = lanes.querySelector(`[data-col="${tab.dataset.goto}"]`);
-    lanes.scrollTo({ left: col.offsetLeft - lanes.offsetLeft - parseFloat(getComputedStyle(lanes).paddingLeft), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    bringToFront(tab.dataset.goto);
+    els.board.querySelector(`.lane-tab[data-goto="${tab.dataset.goto}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     return;
   }
   if (e.target.closest('[data-fold-urgent]')) {
@@ -316,7 +430,7 @@ function renderCard(card) {
           ${raw(m.conflicts ? '<span class="pill conflict">conflict</span>' : '')}
           ${raw(m.unresolved ? `<span class="count unres" title="Unresolved threads">${ICONS.thread}${m.unresolved}</span>` : '')}
           <span class="count" title="Comments">${raw(ICONS.chat)}${m.commentCount}</span>
-          <span class="col-chip" style="--col: var(--c-${m.auto})" title="${COLUMN_META[m.auto].title}: ${m.reason}"><span class="status-dot"></span></span>
+          <span class="col-chip" style="--col: var(--c-${m.auto})" title="${statusName(m.auto)}: ${m.reason}"><span class="status-dot"></span></span>
         </span>
       </div>`;
   }).join('');
@@ -327,8 +441,8 @@ function renderCard(card) {
   const lastHtml = urgentMr ? '' : last && (needs || fresh) ? h`<div class="card-last"><span><b>${last.by}</b> on !${last.mr.iid}: ${last.excerpt}</span></div>` : '';
 
   return h`
-    <article class="card ${card.done ? 'is-done' : ''} ${card.hidden ? 'is-hidden' : ''} ${needs ? 'attn' : ''}"
-      draggable="true" tabindex="0" data-card="${card.id}" style="--col: var(--c-${card.column})">
+    <article class="card ${card.done ? 'is-done' : ''} ${card.hidden || card.view?.hidden ? 'is-hidden' : ''} ${needs ? 'attn' : ''} ${card.view?.highlight ? 'hl' : ''}"
+      draggable="true" tabindex="0" data-card="${card.id}" style="--col: var(--c-${card.view?.column || card.column})${card.view?.highlight ? `; --hl: ${card.view.highlight}` : ''}">
       <div class="card-top">${raw(refs)}${raw(prio)}<span class="card-flags">${raw(flags)}</span></div>
       <div class="card-title">${card.title}</div>
       ${raw(mrRows ? `<div class="card-mrs">${mrRows}</div>` : '')}
@@ -339,7 +453,7 @@ function renderCard(card) {
 
 // ---------- drag & drop ----------
 
-els.board.addEventListener('dragstart', (e) => {
+onCards('dragstart', (e) => {
   const card = e.target.closest('.card');
   if (!card) return;
   ui.dragId = card.dataset.card;
@@ -347,19 +461,19 @@ els.board.addEventListener('dragstart', (e) => {
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', ui.dragId);
 });
-els.board.addEventListener('dragend', (e) => {
+onCards('dragend', (e) => {
   e.target.closest('.card')?.classList.remove('dragging');
   document.querySelectorAll('.drop-target').forEach((c) => c.classList.remove('drop-target'));
   ui.dragId = null;
 });
-els.board.addEventListener('dragover', (e) => {
+onCards('dragover', (e) => {
   const col = e.target.closest('.column');
   if (!col || !ui.dragId) return;
   e.preventDefault();
   document.querySelectorAll('.drop-target').forEach((c) => c !== col && c.classList.remove('drop-target'));
   col.classList.add('drop-target');
 });
-els.board.addEventListener('drop', (e) => {
+onCards('drop', (e) => {
   const col = e.target.closest('.column');
   if (!col || !ui.dragId) return;
   e.preventDefault();
@@ -368,9 +482,10 @@ els.board.addEventListener('drop', (e) => {
 
 async function moveCard(cardId, column) {
   const card = cardById(cardId);
-  if (!card || card.column === column) return;
+  if (!card || card.view?.column === column) return;
   const prev = { column: card.column, manual: card.manual };
-  const reset = column === card.auto;
+  const reset = column === autoColumn(card);
+  if (column === 'tray' && !reset) return toast('"Not in a column" only holds cards no column shows. Edit board to give them a column.', true);
   card.column = column;
   card.manual = !reset;
   renderBoard();
@@ -387,13 +502,13 @@ async function moveCard(cardId, column) {
 
 // ---------- drawer ----------
 
-els.board.addEventListener('click', (e) => {
+onCards('click', (e) => {
   const cardEl = e.target.closest('.card');
   if (!cardEl) return;
   const mrEl = e.target.closest('.mr-row');
   openDrawer(cardEl.dataset.card, mrEl?.dataset.mr);
 });
-els.board.addEventListener('keydown', (e) => {
+onCards('keydown', (e) => {
   if (e.key === 'Enter' && e.target.classList.contains('card')) openDrawer(e.target.dataset.card);
 });
 
@@ -442,7 +557,8 @@ function renderDrawer(loadMr) {
       <span class="labels">${raw(i.labels.filter((l) => !l.startsWith('Team::')).map((l) => h`<span class="label">${l}</span>`).join(''))}</span>
     </div>`).join('');
 
-  const options = Object.entries(COLUMN_META).map(([k, v]) => h`<option value="${k}" ${k === card.column ? 'selected' : ''}>${v.title}${k === card.auto ? ' (auto)' : ''}</option>`).join('');
+  const auto = autoColumn(card);
+  const options = shownColumns().filter((k) => k !== 'tray' || auto === 'tray').map((k) => h`<option value="${k}" ${k === card.view?.column ? 'selected' : ''}>${COLUMN_META[k].title}${k === auto ? ' (auto)' : ''}</option>`).join('');
 
   const navGroups = [
     ['Merge requests', card.mrs.filter((m) => m.state !== 'closed' && !m.isTest)],
@@ -473,7 +589,7 @@ function renderDrawer(loadMr) {
       <span class="row">${raw(statusIcon(m.pipeline?.status))}<b class="mr-ref" style="font:600 12px var(--mono)">!${m.iid}</b><span class="muted" style="font-size:12px">${shortProject(m.project)}</span></span>
       <span class="t">${m.title}</span>
       <span class="row">
-        <span class="col-chip" style="--col: ${m.state === 'closed' ? 'var(--faint)' : `var(--c-${m.auto})`}"><span class="status-dot"></span>${m.state === 'merged' ? 'Merged' : m.state === 'closed' ? 'Closed' : COLUMN_META[m.auto].title}</span>
+        <span class="col-chip" style="--col: ${m.state === 'closed' ? 'var(--faint)' : `var(--c-${m.auto})`}"><span class="status-dot"></span>${m.state === 'merged' ? 'Merged' : m.state === 'closed' ? 'Closed' : statusName(m.auto)}</span>
         ${raw(m.needsYou ? '<span class="pill needs">You</span>' : '')}
         ${raw(m.newComments ? `<span class="pill new">${m.newComments} new</span>` : '')}
       </span>
@@ -483,7 +599,7 @@ function renderDrawer(loadMr) {
     <a href="${m.url}" target="_blank" rel="noopener" title="${m.title}">${raw(statusIcon(m.pipeline?.status))}<span class="mr-ref">${shortRef(m.ref)}</span><span class="tt">${m.title}</span></a>`).join(''))}</div>` : '';
 
   els.drawer.innerHTML = h`
-    <div class="dr-head" style="--col: var(--c-${card.column})">
+    <div class="dr-head" style="--col: var(--c-${card.view?.column || card.column})">
       <div class="dr-head-row">
         <h2 class="dr-title">${card.title}</h2>
         <button class="btn btn-ghost dr-close" data-close title="Close (Esc)">${raw(ICONS.close)}</button>
@@ -492,7 +608,7 @@ function renderDrawer(loadMr) {
       <div class="dr-controls">
         <span class="col-chip"><span class="status-dot" style="background:var(--col)"></span></span>
         <select class="col-select" data-move title="Move to column">${raw(options)}</select>
-        ${raw(card.manual ? h`<button class="btn btn-sm" data-reset title="Let the board place it again">Reset to auto (${COLUMN_META[card.auto].title})</button>` : '')}
+        ${raw(card.manual ? h`<button class="btn btn-sm" data-reset title="Let the board place it again">Reset to auto (${COLUMN_META[auto]?.title || 'hidden column'})</button>` : '')}
         <span class="reason">${card.reason}</span>
         <span class="spacer"></span>
         <button class="btn btn-sm btn-ghost" data-hide="${card.hidden ? '0' : '1'}">${card.hidden ? 'Unhide card' : 'Hide card'}</button>
@@ -683,7 +799,7 @@ function mrPaneHtml(m, d) {
     <div class="mr-summary">
       <h3>${s.title}</h3>
       <dl class="kv">
-        <div><dt>Board status</dt><dd><span class="col-chip" style="--col: var(--c-${s.auto})"><span class="status-dot"></span>${COLUMN_META[s.auto].title}</span><span class="muted" style="font-size:12px">${s.reason}</span></dd></div>
+        <div><dt>Board status</dt><dd><span class="col-chip" style="--col: var(--c-${s.auto})"><span class="status-dot"></span>${statusName(s.auto)}</span><span class="muted" style="font-size:12px">${s.reason}</span></dd></div>
         <div><dt>Pipeline</dt><dd>${raw(statusIcon(pipe?.status))} ${pipe ? raw(h`<a href="${pipe.url}" target="_blank" rel="noopener">${pipe.status} #${pipe.id}</a>`) : 'none'}</dd></div>
         <div><dt>Merge status</dt><dd>${mergeLabel}${raw(s.conflicts ? ' <span class="pill conflict">conflict</span>' : '')}${raw(s.draft ? ' <span class="pill draft">draft</span>' : '')}</dd></div>
         <div><dt>Branches</dt><dd><span class="branch">${s.sourceBranch}</span> → <span class="branch">${s.targetBranch}</span></dd></div>
@@ -859,7 +975,7 @@ els.drawer.addEventListener('click', async (e) => {
   }
   if (t.dataset.tab) { ui.mrTab = t.dataset.tab; await renderMrPane(false); if (ui.mrTab === 'pipeline') loadOpenJobLogs(); return; }
   if (t.dataset.itab) { ui.issueTab = t.dataset.itab; return renderIssuePane(false); }
-  if (t.matches('[data-reset]') && card) return moveCard(card.id, card.auto);
+  if (t.matches('[data-reset]') && card) return moveCard(card.id, autoColumn(card));
   if (t.dataset.hide && card) {
     const on = t.dataset.hide === '1';
     await api('/api/hide', { cardId: card.id, on });
@@ -930,7 +1046,7 @@ ui.listCol = 'review';
 function listRows(col) {
   const rows = [];
   for (const card of ui.board?.cards || []) {
-    if (card.column !== col || card.backlog || (card.hidden && !els.showHidden.checked)) continue;
+    if (card.view?.column !== col || card.backlog || ((card.hidden || card.view?.hidden) && !els.showHidden.checked)) continue;
     const mrs = liveMRs(card);
     if (!mrs.length) rows.push({ card, mr: null });
     for (const mr of mrs) rows.push({ card, mr });
@@ -939,8 +1055,10 @@ function listRows(col) {
 }
 
 function renderList() {
-  const counts = Object.fromEntries(Object.keys(COLUMN_META).map((c) => [c, listRows(c).length]));
-  listEls.cols.innerHTML = Object.entries(COLUMN_META).map(([k, v]) => h`<button class="${k === ui.listCol ? 'active' : ''}" data-col="${k}" style="--col: var(--c-${k})"><span class="status-dot"></span>${v.title} <span class="muted">${counts[k]}</span></button>`).join('');
+  placeCards();
+  if (!shownColumns().includes(ui.listCol)) ui.listCol = shownColumns()[0];
+  const counts = Object.fromEntries(shownColumns().map((c) => [c, listRows(c).length]));
+  listEls.cols.innerHTML = shownColumns().map((k) => [k, COLUMN_META[k]]).map(([k, v]) => h`<button class="${k === ui.listCol ? 'active' : ''}" data-col="${k}" style="--col: var(--c-${k})"><span class="status-dot"></span>${v.title} <span class="muted">${counts[k]}</span></button>`).join('');
   const rows = listRows(ui.listCol);
   listEls.count.textContent = `${rows.length} row${rows.length === 1 ? '' : 's'} in ${COLUMN_META[ui.listCol].title}`;
   if (!rows.length) { listEls.body.innerHTML = '<div class="list-empty">Nothing in this column.</div>'; return; }
@@ -1034,6 +1152,7 @@ async function loadMentions(force) {
   try {
     mn.data = await api('/api/mentions' + (force ? '?refresh=1' : ''));
     if (ui.board) renderBadges();
+    window.boardPage?.refresh();
     if (mn.dialog.open) renderMentions();
   } catch (e) {
     if (mn.dialog.open) mn.body.innerHTML = h`<div class="list-empty error">Could not load mentions: ${e.message}</div>`;
@@ -1177,6 +1296,7 @@ function renderNotifs() {
   nt.badge.hidden = !unread;
   nt.badge.textContent = unread > 99 ? '99+' : unread;
   document.title = unread ? `(${unread}) Sprint Board` : 'Sprint Board';
+  window.boardPage?.refresh();
   if (nt.panel.hidden) return;
   const items = visibleNotifs();
   nt.list.innerHTML = items.length

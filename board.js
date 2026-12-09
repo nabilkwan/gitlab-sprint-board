@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { gitlabUrl, createSend, readBody } = require('./http');
+const Layout = require('./public/layout.js');
 
 function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TOKEN': TOKEN }), store, log = console.log, logError = console.error, onUnauthorized = () => {}, checkRedirect = async () => {} }) {
   const WEB = gitlabUrl(CONFIG);
@@ -217,6 +218,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       if (hasAny(n.body, CONFIG.approveKeywords)) decision = { kind: 'approve', at: n.created_at, by: n.author.username };
     }
     const approvedBy = (approvals?.approved_by || []).map((a) => a.user).filter((u) => !isBot(u) && u.username !== CONFIG.me).map((u) => u.username);
+    const approvedByMe = (approvals?.approved_by || []).some((a) => a.user?.username === CONFIG.me);
 
     let auto;
     let reason;
@@ -285,6 +287,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       author: mr.author?.username,
       reviewers,
       assignees,
+      approvedByMe,
       sourceBranch: mr.source_branch,
       targetBranch: mr.target_branch,
       mergeStatus: mr.detailed_merge_status || mr.merge_status,
@@ -368,19 +371,25 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   async function buildBoard() {
     const t0 = Date.now();
     const since = new Date(Date.now() - CONFIG.closedIssueDays * 864e5).toISOString();
-    const [openIssues, recentIssues, myOpenMRsAssigned, myOpenMRsAuthored, authoredOpen, authoredClosed] = await Promise.all([
-      glAll(`/issues?assignee_username=${enc(CONFIG.me)}&scope=all&state=opened`),
-      glAll(`/issues?assignee_username=${enc(CONFIG.me)}&scope=all&state=closed&updated_after=${enc(since)}`, 2),
-      glAll(`/merge_requests?assignee_username=${enc(CONFIG.me)}&scope=all&state=opened`, 2),
-      glAll(`/merge_requests?author_username=${enc(CONFIG.me)}&scope=all&state=opened`, 2),
+    // What the person chose to track (layout.js sources); everything is on except MRs they review.
+    const src = state.layout?.sources || Layout.sanitize(null).sources;
+    const none = Promise.resolve([]);
+    const [openIssues, recentIssues, myOpenMRsAssigned, myOpenMRsAuthored, authoredOpen, authoredClosed, reviewingMRs, labelled] = await Promise.all([
+      src.assigned ? glAll(`/issues?assignee_username=${enc(CONFIG.me)}&scope=all&state=opened`) : none,
+      src.assigned ? glAll(`/issues?assignee_username=${enc(CONFIG.me)}&scope=all&state=closed&updated_after=${enc(since)}`, 2) : none,
+      src.assignedMRs ? glAll(`/merge_requests?assignee_username=${enc(CONFIG.me)}&scope=all&state=opened`, 2) : none,
+      src.wroteMRs ? glAll(`/merge_requests?author_username=${enc(CONFIG.me)}&scope=all&state=opened`, 2) : none,
       // Work items I raised myself (e.g. access requests) get reassigned to the verifier and approver, so fetch them by author too.
-      glAll(`/issues?author_username=${enc(CONFIG.me)}&scope=all&state=opened`, 2),
-      glAll(`/issues?author_username=${enc(CONFIG.me)}&scope=all&state=closed&updated_after=${enc(since)}`, 2),
+      src.createdIssues ? glAll(`/issues?author_username=${enc(CONFIG.me)}&scope=all&state=opened`, 2) : none,
+      src.createdIssues ? glAll(`/issues?author_username=${enc(CONFIG.me)}&scope=all&state=closed&updated_after=${enc(since)}`, 2) : none,
+      src.reviewing ? glAll(`/merge_requests?reviewer_username=${enc(CONFIG.me)}&scope=all&state=opened`, 2) : none,
+      pool(src.labels, 3, followLabel),
     ]);
 
     const issues = new Map();
     const recentClosed = [...recentIssues, ...authoredClosed].filter((i) => i.closed_at && ms(i.closed_at) >= ms(since));
     for (const i of [...openIssues, ...authoredOpen, ...recentClosed]) issues.set(issueKey(i), i);
+    for (const found of labelled) for (const i of found?.issues || []) if (!issues.has(issueKey(i))) issues.set(issueKey(i), i);
 
     const trackedIssues = await pool(state.trackedIssues, 4, async (ref) => {
       const p = parseRef(ref);
@@ -410,7 +419,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       for (const m of list) mrStubs.set(mrKey(m), m);
     });
     const looseMRKeys = new Set();
-    for (const m of [...myOpenMRsAssigned, ...myOpenMRsAuthored]) {
+    for (const m of [...myOpenMRsAssigned, ...myOpenMRsAuthored, ...reviewingMRs, ...labelled.flatMap((found) => found?.mrs || [])]) {
       if (!mrStubs.has(mrKey(m))) { mrStubs.set(mrKey(m), m); looseMRKeys.add(mrKey(m)); }
     }
     const trackedMRs = await pool(state.trackedMRs, 4, async (ref) => {
@@ -525,6 +534,17 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       ui: { shortNames: CONFIG.shortNames || [], draftsDir: CONFIG.draftsDir || '~/mr-drafts', validateCommand: CONFIG.validateCommand || null },
       cards,
     };
+  }
+
+  // Open work items and MRs with a label, anywhere the person can see, or in one project or group. 20 of each at most, to keep syncs light.
+  async function followLabel(l) {
+    const base = l.scope === 'project' ? `/projects/${enc(l.path)}` : l.scope === 'group' ? `/groups/${enc(l.path)}` : '';
+    const query = `labels=${enc(l.label)}&state=opened&per_page=20${l.scope === 'anywhere' ? '&scope=all' : ''}`;
+    const [issues, mrs] = await Promise.all([
+      l.kind !== 'mrs' ? gl(`${base}/issues?${query}`).catch(() => []) : [],
+      l.kind !== 'issues' ? gl(`${base}/merge_requests?${query}`).catch(() => []) : [],
+    ]);
+    return { issues: Array.isArray(issues) ? issues : [], mrs: Array.isArray(mrs) ? mrs : [] };
   }
 
   function issueRefByKey(issues, key) { return issues.get(key)?.references.full; }
@@ -655,6 +675,13 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       approvedAt,
       drafts: draftsFor(issues.map((i) => i.iid)),
       labels,
+      // The person's part in this card, for columns and rules that ask about "you".
+      roles: {
+        assigned: issues.some((i) => (i.assignees || []).some((a) => a.username === CONFIG.me)) || live.some((m) => m.assignees.includes(CONFIG.me)),
+        wrote: issues.some((i) => i.author?.username === CONFIG.me) || live.some((m) => m.author === CONFIG.me),
+        reviewing: live.some((m) => m.state === 'opened' && m.reviewers.includes(CONFIG.me)),
+        approved: live.some((m) => m.approvedByMe),
+      },
       priority: labels.find((l) => /^P\d$/.test(l)) || null,
       severity: severityLabel ? severityLabel.replace(/^Severity::\d\s*-\s*/, '') : null,
       severityLevel,
@@ -1064,7 +1091,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     if (req.method === 'GET' && p === '/api/board') {
       // Sync goes through the shared refresh so every open tab updates too.
       if (url.searchParams.get('refresh') === '1' && Date.now() - lastSync > 3000) { lastSync = Date.now(); await refreshAll('sync'); }
-      return send(res, 200, await getBoard(false));
+      return send(res, 200, { ...await getBoard(false), layout: state.layout || null });
     }
     if (req.method === 'GET' && p === '/api/events') return openEvents(req, res);
     if (req.method === 'GET' && p === '/api/live') return send(res, 200, live ? live.status() : { connected: false, disabled: true });
@@ -1128,7 +1155,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     switch (p) {
       case '/api/move':
         if (b.column === null) delete state.columns[b.cardId];
-        else if (COLUMNS.includes(b.column)) state.columns[b.cardId] = { column: b.column, auto: b.auto };
+        else if (COLUMNS.includes(b.column) || state.layout?.columns.some((c) => c.id === b.column)) state.columns[b.cardId] = { column: b.column, auto: b.auto };
         else return send(res, 400, { error: 'bad column' });
         if (boardCache) {
           for (const c of boardCache.data.cards) {
@@ -1158,6 +1185,17 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
         state[listName] = toggleIn(state[listName], ref, b.on !== false);
         invalidate();
         break;
+      }
+      case '/api/layout': {
+        const tracked = JSON.stringify(state.layout?.sources || Layout.sanitize(null).sources);
+        if (b.layout === null) delete state.layout;
+        else if (b.layout && typeof b.layout === 'object' && !Array.isArray(b.layout)) state.layout = Layout.sanitize(b.layout);
+        else return send(res, 400, { error: 'layout must be an object, or null to reset' });
+        saveState();
+        // What the board tracks changed: the next board read fetches from GitLab again.
+        const refetch = JSON.stringify(state.layout?.sources || Layout.sanitize(null).sources) !== tracked;
+        if (refetch) invalidate();
+        return send(res, 200, { layout: state.layout || null, refetch });
       }
       case '/api/hide':
         state.hidden = toggleIn(state.hidden, String(b.cardId), !!b.on);

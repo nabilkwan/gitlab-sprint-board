@@ -24,6 +24,14 @@ async function fakeGitlab(tokens) {
     if (t.notes && /\/issues\/\d+\/notes$/.test(p)) return reply(200, t.notes);
     if (t.huge && p === '/issues') { res.writeHead(200, { 'Content-Type': 'application/json', 'x-next-page': '2' }); return res.end(`[${'{},'.repeat(2.5e6)}{}]`); }
     if (p === '/issues' && url.searchParams.get('assignee_username') === t.username && url.searchParams.get('state') === 'opened') return reply(200, t.issues || []);
+    // Labels followed anywhere, or in one project: t.labelled holds work items not assigned to the person.
+    const label = url.searchParams.get('labels');
+    const inProject = p.match(/^\/projects\/([^/]+)\/issues$/);
+    if (label && (p === '/issues' || inProject)) return reply(200, (t.labelled || []).filter((i) => i.labels.includes(label) && (!inProject || i.references.full.startsWith(`${decodeURIComponent(inProject[1])}#`))));
+    if (p === '/merge_requests' && url.searchParams.get('reviewer_username') === t.username) return reply(200, t.reviewing || []);
+    const mr = p.match(/^\/projects\/(\d+)\/merge_requests\/(\d+)$/);
+    if (mr) { const m = (t.reviewing || []).find((x) => x.project_id === Number(mr[1]) && x.iid === Number(mr[2])); if (m) return reply(200, m); }
+    if (/\/merge_requests\/\d+\/approvals$/.test(p)) return reply(200, { approved_by: (t.approvals || []).map((u) => ({ user: { username: u } })) });
     return reply(200, []);
   });
   const port = await listen(server);
@@ -33,6 +41,12 @@ async function fakeGitlab(tokens) {
 const issue = (iid, title, author) => ({
   id: 900 + iid, iid, project_id: 7, title, state: 'opened', labels: [], author: { username: author }, assignees: [],
   references: { full: `demo/app#${iid}` }, web_url: 'http://x', created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
+});
+
+// An MR by someone else, with the person as a reviewer.
+const mrFor = (iid, title, reviewer, author = 'carol') => ({
+  id: 5000 + iid, iid, project_id: 8, title, state: 'opened', author: { username: author }, assignees: [{ username: author }], reviewers: [{ username: reviewer }],
+  references: { full: `demo/api!${iid}` }, web_url: 'http://x', source_branch: `${iid}-work`, target_branch: 'main', labels: [], created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
 });
 
 const note = (body, username = 'someone') => ({ id: 1, body, system: false, created_at: '2026-12-01T00:00:00Z', author: { username, name: username } });
@@ -121,4 +135,4 @@ async function startHub(t, { tokens = {}, dataDir, config: extra = {}, lookup } 
   return { hub, port, origin, dir, close, machine, founder, pending, admit, tick: (ms) => { clock += ms; } };
 }
 
-module.exports = { startHub, fakeGitlab, issue, note };
+module.exports = { mrFor, startHub, fakeGitlab, issue, note };

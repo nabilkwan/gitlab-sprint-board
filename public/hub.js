@@ -148,27 +148,28 @@
   const importFile = el('input', { type: 'file', accept: '.json', hidden: true, onchange: async () => {
     const file = importFile.files[0];
     importFile.value = '';
-    if (!file || !confirm('Replace your current world with this file?')) return;
-    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { alert(e instanceof SyntaxError ? "That isn't a Sprint Board world file." : e.message); }
+    if (!file || !confirm('Replace your current board with this file?')) return;
+    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { alert(e instanceof SyntaxError ? "That isn't a Sprint Board file." : e.message); }
   } });
   const worldButtons = () => [
     importFile,
-    el('button', { className: 'btn', type: 'button', onclick: () => { location.href = '/api/hub/world'; } }, 'Export world'),
-    el('button', { className: 'btn', type: 'button', onclick: () => importFile.click() }, 'Import world'),
+    el('button', { className: 'btn', type: 'button', onclick: () => { location.href = '/api/hub/world'; } }, 'Export board'),
+    el('button', { className: 'btn', type: 'button', onclick: () => importFile.click() }, 'Import board'),
   ];
   function buildPanel() {
     const isPublic = mode === 'public';
     dialog = el('dialog', { className: 'dialog dialog-wide' },
-      el('div', { className: 'list-head' }, el('h3', {}, isPublic ? 'My world' : 'Machines')),
+      el('div', { className: 'list-head' }, el('h3', {}, isPublic ? 'My board' : 'Machines')),
       machinesBox,
       el('div', { className: 'dialog-actions hub-actions' },
+        el('button', { className: 'btn', type: 'button', onclick: () => { dialog.close(); boardEditor.open(); } }, 'Edit board'),
         ...worldButtons(),
         el('button', { className: 'btn', type: 'button', onclick: () => { if (!isPublic || confirm('Sign out? Your board here is deleted. Export it first if you want to keep it.')) act('logout', {}); } }, 'Sign out'),
         isPublic ? null : el('button', { className: 'btn', type: 'button', onclick: () => { if (confirm('Leave? This machine will need to be let in again.')) act('leave', {}); } }, 'Leave'),
         el('button', { className: 'btn', type: 'button', onclick: () => dialog.close() }, 'Close')));
     badge = el('span', { className: 'badge', hidden: true });
     document.body.append(dialog);
-    document.querySelector('#refreshBtn').before(el('button', { className: 'btn', type: 'button', id: 'machinesBtn', onclick: () => dialog.showModal() }, isPublic ? 'My world' : 'Machines ', badge));
+    document.querySelector('#refreshBtn').before(el('button', { className: 'btn', type: 'button', id: 'machinesBtn', onclick: () => dialog.showModal() }, isPublic ? 'My board' : 'Machines ', badge));
   }
 
   function renderMachines(s) {
@@ -242,7 +243,7 @@
     if (gate ? s.stage === 'ready' : s.stage !== 'ready') { location.reload(); return; }
     if (gate && s.stage !== stage) { stage = s.stage; gate.replaceChildren(...screens[stage](s)); }
     if (!gate && !dialog) { mode = s.mode; buildPanel(); }
-    if (s.ends && !gate) machinesBox.replaceChildren(el('p', {}, `Your token and this board are wiped from the server at ${new Date(s.ends).toLocaleString()}.`), el('p', { className: 'muted' }, 'Export your world to carry it into your next visit. Revoke the token in GitLab when you are done.'));
+    if (s.ends && !gate) machinesBox.replaceChildren(el('p', {}, `Your token and this board are wiped from the server at ${new Date(s.ends).toLocaleString()}.`), el('p', { className: 'muted' }, 'Export your board to carry it into your next visit. Revoke the token in GitLab when you are done.'));
     if (!s.members) return;
     checkLog(s.log);
     const now = JSON.stringify([s.members, s.pending, s.needed, s.log.at(-1)?.hash, logProblem]);

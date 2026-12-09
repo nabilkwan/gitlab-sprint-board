@@ -88,8 +88,10 @@
     </div>
   </div>
 
-  <main id="board" class="board" aria-live="polite">
-    <div class="loading">Loading your work items from GitLab…</div>
+  <main id="page" class="page">
+    <div id="board" class="board" aria-live="polite">
+      <div class="loading">Loading your work items from GitLab…</div>
+    </div>
   </main>
 
   <div id="scrim" class="scrim" hidden></div>
@@ -148,6 +150,9 @@
 
   <div id="notifToasts" class="notif-toasts" aria-live="polite"></div>
   <div id="toast" class="toast" role="status"></div>
+  <script src="/layout.js"></script>
   <script src="/app.js"></script>
+  <script src="/page.js"></script>
+  <script src="/editor.js"></script>
 </body>
 </html>

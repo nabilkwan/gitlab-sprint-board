@@ -2,6 +2,7 @@
 // Where a world's saved state lives, and checks for imported ones.
 const fs = require('node:fs');
 const path = require('node:path');
+const Layout = require('./public/layout.js');
 
 const COLUMNS = new Set(['notStarted', 'inProgress', 'created', 'review', 'approved', 'urgent']);
 const MAX_ITEMS = 1000;
@@ -24,10 +25,11 @@ function cleanState(input) {
   const list = (v, max) => (Array.isArray(v) ? v.filter(text).slice(-max) : []);
   const map = (v, ok) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => text(k) && k !== '__proto__' && ok(x)).slice(-MAX_ITEMS));
   const out = {
-    columns: Object.fromEntries(Object.entries(map(input.columns, (x) => x && COLUMNS.has(x.column) && text(x.auto))).map(([k, x]) => [k, { column: x.column, auto: x.auto }])),
+    columns: Object.fromEntries(Object.entries(map(input.columns, (x) => x && (COLUMNS.has(x.column) || /^x[0-9a-z]{1,8}$/.test(x.column)) && text(x.auto))).map(([k, x]) => [k, { column: x.column, auto: x.auto }])),
     seen: map(input.seen, text),
   };
   for (const k of ['splitMRs', 'splitIssues', 'trackedIssues', 'trackedMRs', 'hidden', 'notifRead']) out[k] = list(input[k], k.startsWith('tracked') ? MAX_TRACKED : MAX_ITEMS);
+  if (input.layout && typeof input.layout === 'object' && !Array.isArray(input.layout)) out.layout = Layout.sanitize(input.layout);
   for (const k of ['notifSeenAt', 'mentionsSeenAt']) if (text(input[k]) && Date.parse(input[k])) out[k] = input[k];
   return out;
 }

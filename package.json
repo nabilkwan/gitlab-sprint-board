@@ -4,7 +4,9 @@
   "private": true,
   "description": "A local, read-only sprint board for your GitLab work items and merge requests: comments, pipelines and live notifications in one page.",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "hub": "node hub.js",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=20"

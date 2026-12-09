@@ -1,0 +1,28 @@
+body.gate { overflow: auto; align-items: center; justify-content: center; padding: 24px; }
+.gate-box { width: 100%; max-width: 460px; margin: auto; padding: 28px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.gate-box h1 { margin: 0 0 8px; font-size: 20px; }
+.gate-box form { display: grid; gap: 14px; margin: 18px 0; justify-items: start; }
+.gate-box details { width: 100%; }
+.gate-box summary, .machines summary { cursor: pointer; color: var(--text-2); }
+.gate-field { display: grid; gap: 6px; width: 100%; color: var(--text-2); }
+.gate-field input, .machine input { padding: 9px 11px; background: var(--bg-2); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-sm); font: inherit; }
+.gate-box details .gate-field { margin-top: 10px; }
+.gate-code { margin: 18px 0; font: 600 40px/1.1 var(--mono); letter-spacing: 4px; }
+.gate-box .error, .machines .error { margin: 0; color: var(--bad); }
+.gate-box .error:empty, .machines .error:empty { display: none; }
+.machines { display: grid; gap: 8px; margin: 12px 0; }
+.machine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--r-sm); }
+.machine.waiting { outline: 1px solid var(--warn); }
+.machine-name { display: grid; flex: 1 1 180px; }
+.machine form { display: flex; flex-wrap: wrap; align-items: center; justify-items: initial; gap: 8px; margin: 0; }
+.machines .machine input[type=text] { width: 130px; height: 28px; padding: 0 8px; }
+.machines ul { max-height: 180px; overflow: auto; margin: 8px 0 0; padding-left: 18px; color: var(--text-2); font-size: 12.5px; }
+.gate-field[hidden], .gate-box a[hidden] { display: none; }
+.hub-actions { flex-wrap: wrap; }
+.hub-actions [type=file] { display: none; }
+.gate-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.gate-buttons a:hover { text-decoration: none; }
+.gate-box .error:empty { display: none; }
+#refreshBtn[hidden] { display: none; }
+.sync-status { display: inline-flex; gap: 8px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.sync-warning { color: var(--warn); }

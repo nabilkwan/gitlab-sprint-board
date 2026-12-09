@@ -10,8 +10,8 @@ A local, read-only sprint board for your GitLab work items and their merge reque
 It only **reads** GitLab. It never comments, approves, merges, changes labels or marks to-dos done.
 
 > [!WARNING]
-> **For personal, local use only. Do not deploy it on a server or expose it to a network.**
-> The board has no login: anyone who can reach its port can read everything your GitLab token can read (work items, MRs, CI job logs, uploaded files) and change the board's state. It also doesn't validate the `Host` header yet, so a malicious website could read it through DNS rebinding, even on `localhost`. Use a dedicated token with only the `read_api` scope. See [Security](#security) for details. Provided as-is under the MIT license, without warranty.
+> **`server.js` is for personal, local use only. Do not deploy it on a server or expose it to a network** (see [the hub](#several-people-the-hub) for that).
+> It has no login: anyone who can reach its port can read everything your GitLab token can read (work items, MRs, CI job logs, uploaded files) and change the board's state. It also doesn't validate the `Host` header yet, so a malicious website could read it through DNS rebinding, even on `localhost`. Use a dedicated token with only the `read_api` scope. See [Security](#security) for details. Provided as-is under the MIT license, without warranty.
 
 - [Requirements](#requirements)
 - [Setup](#setup)
@@ -93,6 +93,53 @@ On **WSL**, the board starts once WSL is running (open a WSL window after starti
 - **Desktop notifications, permanently:** some browsers (e.g. Edge) only offer "Allow while visiting the site" in the prompt. For a permanent allow, add the board's address under the browser's notification site settings (Edge: `edge://settings/content/notifications` → Allow → Add → `http://[::1]:4790`).
 - **Sleeping tabs:** a sleeping tab gets no notifications. Exclude the board's address from tab sleeping (Edge: `edge://settings/system` → "Never put these sites to sleep").
 - **Sound:** browsers allow sound only after you've clicked the page once.
+
+## Several people: the hub
+
+`hub.js` serves a private board to each person from one always-on machine on a private network. The other machines only need a browser.
+
+```bash
+cp hub.config.example.json hub.config.json   # set gitlabs: the GitLab servers people may sign in to
+node hub.js                                  # http://[::1]:4890, prints a one-time setup code
+npm test
+```
+
+1. **First machine:** choose "Use the setup code".
+2. **Every other machine** asks to join and shows a 6-digit code. A member types that code under **Machines** (two members once three machines are inside).
+3. **Sign in** with a GitLab token that has only `read_api` and an expiry date.
+
+Any member can suspend a machine at once; while other members are active, a different one must confirm permanent removal. Locked out? Run `HUB_SETUP=1 node hub.js` on the server for a new setup code.
+
+**Tokens** are encrypted on disk (AES-256-GCM) with a key that only the machine's cookie holds. The plain token is in server memory while that person's board is in use, so whoever controls the running server can still read it.
+
+**Other machines on the network:** the hub refuses a non-loopback `listen.host` without HTTPS. Set `tls` to `{ "cert": "…", "key": "…" }` and `allowedHosts` to the address people type, e.g. `["192.168.1.20:4890"]`. Don't forward the port on your router.
+
+**Public and private keys**, on top of HTTPS:
+
+- The browser seals the token with the server's public key, for that browser only, before sending it.
+- Each browser has its own key pair and signs a one-time number to get a 10-minute session, so copied cookies stop working soon after. The private key can't be exported by the page.
+
+These don't protect against someone who controls the server, or who can change the page on its way to the browser.
+
+### Public mode
+
+```bash
+cp public.config.example.json public.config.json
+HUB_CONFIG=public.config.json node hub.js    # http://[::1]:4891
+```
+
+Anyone can sign in, without approval. Sessions, tokens and boards are kept in memory only and wiped 24 hours after sign-in or on a restart. **My world** exports a board to a file that can be imported next time. Signing out or the 24-hour wipe doesn't revoke the token in GitLab.
+
+| Key | Meaning |
+|---|---|
+| `customGitlab` | Visitors may type another GitLab (public HTTPS names only) |
+| `blockedGitlabs` | Domains refused as a typed address, subdomains included |
+| `maxVisitors`, `maxWorlds` | Limits on sessions and open boards |
+| `proxy` | `true` only behind an HTTPS reverse proxy that adds the visitor's address to `X-Forwarded-For`. Also set `allowedHosts` to the public name. |
+| `inviteCode` | When set, people need it to sign in |
+| `worldMemoryMb` | Memory for each open board (default 128) |
+
+Each board runs in its own thread with a memory limit: one that hangs or runs out of memory is stopped without affecting the others. To put it on a server, see [deploy/README.md](deploy/README.md).
 
 ## Daily use
 
@@ -263,7 +310,12 @@ Observed on GitLab 19.6: opening an MR, comments on work items and label changes
 ## Files and endpoints
 
 ```
-server.js            GitLab reads, card rules, notifications, HTTP server, update streams
+server.js            single-user server
+board.js             one person's board: GitLab reads, card rules, notifications, update streams
+hub.js               multi-user server (members.js: machines, worlds.js: sign-in and private boards, keys.js: key pairs,
+                     sites.js: allowed GitLabs, visitors.js: public sessions, store.js: saved state,
+                     world-worker.js: runs one board in its own thread)
+deploy/              AWS and Docker files for the public board
 live.js              GitLab live channel (ActionCable + GraphQL subscriptions, RxJS)
 config.example.json  settings template; your config.json is git-ignored
 public/              the page: index.html, app.js, styles.css, favicon.svg
@@ -284,7 +336,7 @@ data/state.json      your moves, splits, tracked/hidden items, read and seen tim
 
 ## Security
 
-**Designed for one person on their own machine.** Known limitations, not yet addressed:
+**`server.js` is designed for one person on their own machine.** Its known limitations, not yet addressed:
 
 | Risk | What it means |
 |---|---|
@@ -293,7 +345,6 @@ data/state.json      your moves, splits, tracked/hidden items, read and seen tim
 | **Token scope isn't enforced** | The board only reads, but it uses whatever token it's given. glab tokens often carry write scopes (e.g. `write_repository`). Give it a dedicated `read_api` token in `GITLAB_TOKEN`. |
 | **No rate or connection limits** | Unlimited event-stream connections and forced refreshes; GitLab error messages are echoed to the caller. |
 | **Plain HTTP** | No TLS. Fine on loopback; not across a network. |
-| **Minor input handling** | The external-image placeholder inserts alt text without escaping it (scripts are still blocked by the CSP), and the upload proxy accepts `..` as its project segment (the request stays on GitLab's upload paths). |
 
 **What is in place:**
 

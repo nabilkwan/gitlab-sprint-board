@@ -1,0 +1,18 @@
+{
+  "gitlabs": ["gitlab.com"],
+  "listen": { "host": "::1", "port": 4890 },
+  "allowedHosts": [],
+  "tls": null,
+  "reviewers": { "review": [], "approve": [] },
+  "approveKeywords": ["ready to merge", "can merge", "ok to merge", "good to merge", "please merge"],
+  "changesKeywords": ["changes requested", "please fix", "needs changes"],
+  "testProjectPattern": "regression-test",
+  "botPattern": "coderabbit|bot$|^ghost$",
+  "closedIssueDays": 30,
+  "backlogDays": 7,
+  "urgentSeverity": 4,
+  "refreshSeconds": 120,
+  "quickCheckSeconds": 20,
+  "quickCheckLiveSeconds": 20,
+  "live": true
+}

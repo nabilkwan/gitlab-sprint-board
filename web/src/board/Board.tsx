@@ -142,12 +142,13 @@ export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProp
   );
 }
 
-// Phones only: the urgent row is drawn under the top bar while it has cards, or at the top of the page without one.
+const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)';
+// Phones only (upright or on their side): the urgent row is drawn under the top bar while it has cards, or at the top of the page without one.
 function usePhoneTop(on: boolean): HTMLElement | null {
   const [target, setTarget] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!on) { setTarget(null); return; }
-    const mq = window.matchMedia('(max-width: 760px)');
+    const mq = window.matchMedia(PHONE);
     const pick = () => setTarget(mq.matches ? document.getElementById('phone-top') || document.getElementById('phone-top-page') : null);
     pick();
     mq.addEventListener('change', pick);

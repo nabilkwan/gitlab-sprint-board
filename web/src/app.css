@@ -243,7 +243,8 @@ html.editing .cols-cell, html.editing .box-items, html.editing .fold-items, html
 .split-drag:hover::before, .split-drag[data-active]::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1px; background: var(--puck-color-interactive, #8b99ff); }
 .split-tip { position: absolute; top: 8px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); white-space: nowrap; }
 html.editing .split-side { outline: 1px dashed var(--line-2); outline-offset: -1px; border-radius: 8px; }
-@media (max-width: 760px) {
+/* Small tablets too: side by side, each side would be too narrow for the board. */
+@media (max-width: 900px) {
   .split { grid-template-columns: minmax(0, 1fr); gap: var(--split-gap, 14px); }
   .split-line { display: none; }
   .split-right-first .split-right { order: -1; }
@@ -276,4 +277,19 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
   .card { padding: 9px 10px; }
   .card-title { font-size: 13px; }
   .urgent-body .card { width: min(280px, 74vw); }
+}
+
+/* ---------- columns on laptops and tablets: always part of the next column shows ---------- */
+/* n whole columns and a third of the next: width = (area - n gaps) / (n + .3). Phones use the rule above. */
+@container board (max-width: 1440px) { .lanes > .column { flex: 0 0 calc((100% - 4 * 14px) / 4.3); } }
+@container board (max-width: 1150px) { .lanes > .column { flex: 0 0 calc((100% - 3 * 14px) / 3.3); } }
+@container board (max-width: 860px) { .lanes > .column { flex: 0 0 calc((100% - 2 * 14px) / 2.3); } }
+@container board (max-width: 560px) { .lanes > .column { flex: 0 0 calc(100% - 56px); } }
+
+/* Short screens (phones on their side): the board takes about a screen and the page scrolls, instead of a thin strip. */
+@media (max-height: 500px) {
+  .part[data-height=screen] { height: calc(100dvh - 24px); min-height: 0; }
+  .phone-top { padding: 0 20px; }
+  .blk-board:not([data-height]):not([data-hpx]) { min-height: calc(100dvh - 24px); }
+  .blk-board:not([data-height]):not([data-hpx]) .column-body { max-height: none; }
 }

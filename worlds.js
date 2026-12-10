@@ -6,7 +6,7 @@ const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 const crypto = require('node:crypto');
 const { derive } = require('./members');
-const { createSend, readBody } = require('./http');
+const { createSend, readBody, LAYOUT_MAX } = require('./http');
 const { fileStore, cleanState } = require('./store');
 
 const VISIT_MS = 24 * 3600 * 1000;
@@ -175,7 +175,7 @@ function createWorlds({ config, dir, now, members, sites, keys }) {
   }, hangMs / 4).unref();
 
   async function handle(who, req, res, url) {
-    const body = req.method === 'POST' ? JSON.stringify(await readBody(req)) : null;
+    const body = req.method === 'POST' ? JSON.stringify(await readBody(req, url.pathname === '/api/layout' ? LAYOUT_MAX : undefined)) : null;
     // The machine may have signed out while the body was arriving.
     if (!signedIn(who.device)) fail(401, 'Sign in first');
     const w = worldFor(who);

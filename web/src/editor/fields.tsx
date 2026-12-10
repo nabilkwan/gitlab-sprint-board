@@ -1,6 +1,6 @@
 // The editor's own settings fields, for the props Puck has no field for: statuses, conditions, rules,
 // what the board tracks, card details, links, colors and each part's design.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import * as L from '../../../shared/layout.ts';
 import { columnMeta } from '../store.ts';
 import { cx } from '../lib/util.tsx';
@@ -197,6 +197,44 @@ export function StyleField({ value, onChange }: FieldProps<L.Style>) {
           {v[k] && <button type="button" className="btn btn-sm btn-ghost" onClick={() => put(k, '')}>Reset</button>}
         </div>
       ))}
+    </div>
+  );
+}
+
+// A picture is shrunk and re-encoded in the browser until it fits the page's size limit.
+async function shrink(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  for (const side of [800, 600, 420, 300, 200]) {
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const q of [0.85, 0.7, 0.55, 0.4]) {
+      const url = canvas.toDataURL('image/webp', q);
+      if (url.startsWith('data:image/webp') && url.length <= L.IMAGE_MAX) return url;
+      const jpeg = canvas.toDataURL('image/jpeg', q);
+      if (jpeg.length <= L.IMAGE_MAX) return jpeg;
+    }
+  }
+  throw new Error('That picture is too detailed to store. Try a smaller one.');
+}
+export function ImageField({ value, onChange }: FieldProps<string>) {
+  const [error, setError] = useState('');
+  return (
+    <div className="ed-row">
+      <div className="ed-label">Picture</div>
+      {value && <img className="ed-image" src={value} alt="" />}
+      <div className="ed-field">
+        <label className="btn btn-sm">{value ? 'Replace' : 'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          try { setError(''); onChange(await shrink(file)); } catch (err: any) { setError(err.message || 'Could not read that picture.'); }
+        }} /></label>
+        {value && <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange('')}>Remove</button>}
+      </div>
+      <div className="ed-sub">{error || `Stored with your board, so it's kept small (about ${Math.round(L.IMAGE_MAX / 1366)} KB). All pictures on a page share about ${Math.round(L.IMAGE_BUDGET / 1366)} KB.`}</div>
     </div>
   );
 }

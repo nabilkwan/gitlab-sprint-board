@@ -6,6 +6,7 @@ import * as L from '../../../shared/layout.ts';
 import { BoardPart, ColumnPart, UrgentPart } from '../board/Board.tsx';
 import * as Top from '../parts/TopParts.tsx';
 import * as Sec from '../parts/Sections.tsx';
+import * as B from '../parts/Blocks.tsx';
 import * as F from './fields.tsx';
 import { DesignsField, TemplatesField, ColumnSetsField } from './presets.tsx';
 
@@ -18,6 +19,8 @@ const RENDER: Record<string, ComponentType<any>> = {
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
   Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
   Heading: Sec.HeadingPart, Text: Sec.TextPart, Spacer: Sec.SpacerPart,
+  Box: B.BoxPart, Columns: B.ColumnsPart, Tabs: B.TabsPart, Fold: B.FoldPart, Image: B.ImagePart, Icon: B.IconPart, LinkButton: B.LinkButtonPart,
+  Badge: B.BadgePart, Callout: B.CalloutPart, Quote: B.QuotePart, Code: B.CodePart, List: B.ListPart, Table: B.TablePart, Markdown: B.MarkdownPart, Progress: B.ProgressPart,
 };
 
 const LABELS: Record<string, string> = {
@@ -25,8 +28,16 @@ const LABELS: Record<string, string> = {
   sticky: 'Stay at the top when scrolling', name: 'Name', logo: 'Logo', needs: 'Need you', comments: 'New comments', pipelines: 'Failing pipelines',
   openMRs: 'Open MRs', label: 'Label', showLabel: 'Label on the button', placeholder: 'Hint text', tabs: 'Column tabs',
   title: 'Title', color: 'Color', unreadOnly: 'Unread only', pendingOnly: 'To do only', days: 'Days ahead', text: 'Text', sub: 'Subtitle', size: 'Size', line: 'Dividing line',
+  count: 'How many', widths: 'Widths', c1: 'Area 1', c2: 'Area 2', c3: 'Area 3', c4: 'Area 4', tab1: 'Tab 1 name', tab2: 'Tab 2 name', tab3: 'Tab 3 name', tab4: 'Tab 4 name',
+  open: 'Open at first', alt: 'Description (for screen readers)', caption: 'Caption', fit: 'Fit', icon: 'Icon', action: 'When clicked', url: 'Web link (https://…)',
+  look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
 };
-const ENUM_NAMES: Record<string, string> = { column: 'Stacked', row: 'Side by side', grid: 'Grid', between: 'Spread out', stretch: 'Stretch', xl: 'Extra large' };
+const ENUM_NAMES: Record<string, string> = {
+  column: 'Stacked', row: 'Side by side', grid: 'Grid', between: 'Spread out', stretch: 'Stretch', xl: 'Extra large',
+  equal: 'Equal', wideLeft: 'First one wider', wideRight: 'Last one wider', contain: 'Whole picture', cover: 'Fill the space',
+  link: 'Open a web link', notifications: 'Open notifications', mentions: 'Open mentions', backlog: 'Open backlog', reviewList: 'Open review list',
+  track: 'Track an item', myBoard: 'Open My board', sync: 'Sync now', none: 'No icon', checklist: 'Checklist',
+};
 const yesNo = (label: string): Field => ({ type: 'radio', label, options: [{ label: 'On', value: true }, { label: 'Off', value: false }] });
 
 const custom = (label: string, render: (p: any) => ReactNode): Field => ({ type: 'custom', label, render: render as any });
@@ -47,6 +58,8 @@ function fieldFor(type: string, key: string, p: any): Field | null {
     case 'cardParts': return custom('Card details', F.CardPartsField);
     case 'links': return custom('Links', F.LinksField);
     case 'columnRef': return custom('Column', F.ColumnRefField);
+    case 'url': return { type: 'text', label };
+    case 'image': return custom('Picture', F.ImageField);
     // Columns go only in the board, and only columns go there.
     case 'slot': return { type: 'slot', label: type === 'Board' ? 'Columns' : 'Parts', ...(p.allow ? { allow: [...p.allow] } : { disallow: ['Column'] }) } as Field;
     default: return null;
@@ -65,6 +78,7 @@ function defaultFor(p: any): unknown {
     case 'sources': return L.sourcesOf(null);
     case 'cardParts': return Object.fromEntries(L.CARD_PARTS.map((k) => [k, true]));
     case 'columnRef': return 'review';
+    case 'url': case 'image': return '';
     default: return null;
   }
 }
@@ -77,9 +91,17 @@ const STARTERS: Record<string, Record<string, unknown>> = {
   Header: { items: [{ type: 'Brand', props: { name: 'Sprint Board', logo: true, style: {} } }] },
   Group: { direction: 'row' },
   Heading: { size: 'large' },
+  Box: { title: 'Box', items: [{ type: 'Text', props: { text: 'Put anything in here.', title: '', style: {} } }] },
+  Callout: { title: 'Heads up', text: 'Something worth knowing.' },
+  Quote: { text: 'Make it work, make it right, make it fast.', by: 'Kent Beck' },
+  Code: { label: 'Terminal', text: 'npm run build' },
+  List: { title: 'To do', listStyle: 'checklist', items: '[ ] First thing\n[ ] Second thing' },
+  Table: { title: 'Table', text: 'Name | Owner | Due\nRelease | Me | Friday' },
+  Markdown: { text: '### Hello\nWrite **bold**, *italic*, `code` and [links](https://example.com).\n\n- one\n- two' },
+  LinkButton: { label: 'Open', look: 'primary' },
 };
 
-const CATEGORIES: Record<L.Kind, string> = { layout: 'Layout', top: 'Top bar', filter: 'Filters', board: 'Board', info: 'Sections' };
+const CATEGORIES: Record<L.Kind, string> = { layout: 'Layout', basic: 'Building blocks', top: 'Top bar', filter: 'Filters', board: 'Board', info: 'Sections' };
 
 // The page as a whole: its design (theme, font, background, …) and the presets.
 function PageRoot({ children, look }: { children: ReactNode; look: L.Look }) {

@@ -16,6 +16,9 @@ function createSend(web) {
   return { send, headers };
 }
 
+// A saved page can hold small pictures, so it may be larger than other requests.
+const LAYOUT_MAX = 96 * 1024;
+
 async function readBody(req, max = 64 * 1024) {
   let raw = '';
   for await (const chunk of req) { raw += chunk; if (raw.length > max) throw Object.assign(new Error('body too large'), { status: 413 }); }
@@ -25,4 +28,4 @@ async function readBody(req, max = 64 * 1024) {
   return body;
 }
 
-module.exports = { gitlabUrl, createSend, readBody };
+module.exports = { gitlabUrl, createSend, readBody, LAYOUT_MAX };

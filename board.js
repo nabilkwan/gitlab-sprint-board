@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { gitlabUrl, createSend, readBody } = require('./http');
+const { gitlabUrl, createSend, readBody, LAYOUT_MAX } = require('./http');
 const Layout = require('./shared/layout.ts');
 
 function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TOKEN': TOKEN }), store, log = console.log, logError = console.error, onUnauthorized = () => {}, checkRedirect = async () => {} }) {
@@ -1153,7 +1153,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'cross-origin' });
 
-    const b = await readBody(req);
+    const b = await readBody(req, p === '/api/layout' ? LAYOUT_MAX : undefined);
     switch (p) {
       case '/api/move':
         if (b.column === null) delete state.columns[b.cardId];

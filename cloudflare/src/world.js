@@ -3,6 +3,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createBoard } from '../../board.js';
 import { cleanState } from '../../store.js';
+import { LAYOUT_MAX } from '../../http.js';
 import defaults from '../../hub.config.example.json';
 import { deriveKey, open, seal } from './crypto.js';
 import { appFor, renew, revoke } from './oauth.js';
@@ -99,7 +100,7 @@ export class World extends DurableObject {
     if (!m) return json(401, { error: 'Sign in first' });
     m.usedAt = Date.now();
     try {
-      const body = request.method === 'POST' ? await this.readBody(request, url.pathname === '/api/hub/world' ? MAX_IMPORT : MAX_BODY) : '';
+      const body = request.method === 'POST' ? await this.readBody(request, url.pathname === '/api/hub/world' ? MAX_IMPORT : url.pathname === '/api/layout' ? LAYOUT_MAX : MAX_BODY) : '';
       if (url.pathname.startsWith('/api/hub/')) return await this.hub(m, request.method, url.pathname, body);
       await this.freshToken(m);
       return await this.boardRequest(m, request, url, body);

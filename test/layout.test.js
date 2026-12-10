@@ -118,3 +118,50 @@ test('templates, designs and column sets are valid', () => {
   for (const [k, set] of Object.entries(L.COLUMN_SETS)) assert.deepEqual(L.columnsOf(withColumns(set.columns().map((c) => c.props))).map((c) => c.id), set.columns().map((c) => c.props.id), k);
   assert.ok(L.COLUMN_SETS.reviewer.columns().some((c) => c.props.when.some((w) => w.value === 'reviewing')));
 });
+
+// ---------- building blocks ----------
+const one = (type, props) => L.sanitize({ page: { root: { props: {} }, content: [{ type, props: { id: 'x', ...props } }] } }).page.content.find((n) => n.type === type);
+const png = (chars) => `data:image/png;base64,${'A'.repeat(chars)}`;
+
+test('boxes, columns, tabs and folds hold other parts in each of their areas', () => {
+  const cols = one('Columns', { count: '3', c1: [{ type: 'Heading', props: { id: 'h1' } }], c2: [{ type: 'Box', props: { id: 'b', items: [{ type: 'Text', props: { id: 't' } }] } }], c3: [{ type: 'Column', props: { id: 'nope' } }] });
+  assert.equal(cols.props.count, '3');
+  assert.deepEqual(cols.props.c1.map((n) => n.props.id), ['h1']);
+  assert.equal(cols.props.c2[0].props.items[0].type, 'Text');
+  assert.deepEqual(cols.props.c3, [], 'board columns stay in the board');
+  const tabs = one('Tabs', { tab1: 'Today', tab2: '  ', c2: [{ type: 'Notes', props: { id: 'n' } }] });
+  assert.equal(tabs.props.tab1, 'Today');
+  assert.equal(tabs.props.tab2, 'Tab 2');
+  assert.equal(tabs.props.c2[0].type, 'Notes');
+  assert.equal(one('Fold', { open: true }).props.open, true);
+  assert.equal(one('Fold', { open: 'yes' }).props.open, false);
+});
+
+test('buttons open only web links or the board\'s own panels', () => {
+  assert.equal(one('LinkButton', { action: 'link', url: 'https://example.com/a' }).props.url, 'https://example.com/a');
+  assert.equal(one('LinkButton', { url: 'javascript:alert(1)' }).props.url, '');
+  assert.equal(one('LinkButton', { url: 'data:text/html,hi' }).props.url, '');
+  assert.equal(one('LinkButton', { action: 'deleteEverything' }).props.action, 'link');
+  assert.equal(one('LinkButton', { action: 'mentions' }).props.action, 'mentions');
+  assert.equal(one('Icon', { icon: 'nope' }).props.icon, L.ICON_NAMES[0]);
+});
+
+test('images are small pictures stored in the page, and the page has a total size for them', () => {
+  assert.equal(one('Image', { src: png(100) }).props.src, png(100));
+  assert.equal(one('Image', { src: 'https://example.com/a.png' }).props.src, '', 'no outside pictures');
+  assert.equal(one('Image', { src: 'data:image/svg+xml;base64,AAAA' }).props.src, '', 'no SVG, which can hold scripts');
+  assert.equal(one('Image', { src: png(L.IMAGE_MAX + 1) }).props.src, '');
+  const many = L.sanitize({ page: { root: { props: {} }, content: [1, 2, 3].map((i) => ({ type: 'Image', props: { id: `i${i}`, src: png(L.IMAGE_MAX - 30) } })) } });
+  const kept = many.page.content.filter((n) => n.props.src).length;
+  assert.ok(kept >= 1 && kept * L.IMAGE_MAX <= L.IMAGE_BUDGET + L.IMAGE_MAX, `kept ${kept}`);
+  assert.ok(JSON.stringify(many).length < 96 * 1024, 'a full page still fits in one save');
+});
+
+test('text blocks keep their text, and numbers stay in range', () => {
+  assert.equal(one('Markdown', { text: '# Hi\n**bold**' }).props.text, '# Hi\n**bold**');
+  assert.equal(one('List', { listStyle: 'checklist', items: '[x] done\n[ ] next' }).props.items, '[x] done\n[ ] next');
+  const bar = one('Progress', { value: 150, max: 100 });
+  assert.equal(bar.props.max, 100);
+  assert.equal(bar.props.value, 150, 'a bar over its goal shows as full but keeps the number');
+  assert.equal(one('Callout', { tone: 'evil' }).props.tone, 'info');
+});

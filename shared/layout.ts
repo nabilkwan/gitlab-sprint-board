@@ -181,14 +181,27 @@ type PropSpec =
   | { kind: 'sources' }
   | { kind: 'cardParts' }
   | { kind: 'links' }
+  | { kind: 'url' }
+  | { kind: 'image' }
   | { kind: 'slot'; allow?: readonly string[] };
 
-export type Kind = 'layout' | 'top' | 'filter' | 'board' | 'info';
+export type Kind = 'layout' | 'basic' | 'top' | 'filter' | 'board' | 'info';
 export type ComponentSpec = { name: string; about: string; kind: Kind; props: Record<string, PropSpec>; max?: number };
 
 const label = (fallback: string): PropSpec => ({ kind: 'text', max: 30, fallback });
 const button = (name: string, about: string, text: string): ComponentSpec => ({ name, about, kind: 'top', props: { label: label(text), showLabel: { kind: 'bool', fallback: true } } });
 const sectionTitle: PropSpec = { kind: 'text', max: 40 };
+
+// Icons a part can show; web/src/lib/util.tsx ICONS draws them.
+export const ICON_NAMES = ['star', 'check', 'flag', 'bell', 'at', 'box', 'list', 'plus', 'sync', 'search', 'user', 'chat', 'pin', 'external', 'clock', 'calendar', 'info', 'warning', 'code', 'link', 'home', 'chart', 'folder', 'bug', 'rocket', 'heart', 'bolt'] as const;
+// Pictures are stored inside the page, so they stay small: the whole page must fit in one save.
+export const IMAGE_MAX = 40_000;
+export const IMAGE_BUDGET = 48_000;
+// What a button can do: open a web link, or one of the board's own panels.
+export const BUTTON_ACTIONS = ['link', 'notifications', 'mentions', 'backlog', 'reviewList', 'track', 'myBoard', 'sync'] as const;
+const slot: PropSpec = { kind: 'slot' };
+const tabLabel = (n: number): PropSpec => ({ kind: 'text', max: 30, fallback: `Tab ${n}` });
+const block = (name: string, about: string, props: Record<string, PropSpec>): ComponentSpec => ({ name, about, kind: 'basic', props });
 
 export const COMPONENTS: Record<string, ComponentSpec> = {
   Group: {
@@ -203,6 +216,32 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
       items: { kind: 'slot' },
     },
   },
+  Box: block('Box', 'A card or panel that holds other parts, with an optional title.', { title: sectionTitle, items: slot }),
+  Columns: block('Columns', 'Two to four columns side by side, each holding its own parts.', {
+    count: { kind: 'enum', values: ['2', '3', '4'] }, widths: { kind: 'enum', values: ['equal', 'wideLeft', 'wideRight'] }, c1: slot, c2: slot, c3: slot, c4: slot,
+  }),
+  Tabs: block('Tabs', 'Two to four tabs; each shows its own parts.', {
+    count: { kind: 'enum', values: ['2', '3', '4'] }, tab1: tabLabel(1), tab2: tabLabel(2), tab3: tabLabel(3), tab4: tabLabel(4), c1: slot, c2: slot, c3: slot, c4: slot,
+  }),
+  Fold: block('Fold', 'A titled area that opens and closes. Stack a few for an accordion.', { title: { kind: 'text', max: 60, fallback: 'More' }, open: { kind: 'bool', fallback: false }, items: slot }),
+  Image: block('Image', 'A small picture you upload (PNG, JPEG, WebP or GIF).', {
+    src: { kind: 'image' }, alt: { kind: 'text', max: 120 }, caption: { kind: 'text', max: 120 }, fit: { kind: 'enum', values: ['contain', 'cover'] },
+  }),
+  Icon: block('Icon', 'An icon, with an optional label.', { icon: { kind: 'enum', values: ICON_NAMES }, label: { kind: 'text', max: 40 }, size: { kind: 'enum', values: ['medium', 'small', 'large'] }, color: { kind: 'color', fallback: DEFAULT_ACCENT } }),
+  LinkButton: block('Button', 'Opens a web link, or one of the board\'s panels.', {
+    label: { kind: 'text', max: 40, fallback: 'Open' }, action: { kind: 'enum', values: BUTTON_ACTIONS }, url: { kind: 'url' },
+    look: { kind: 'enum', values: ['primary', 'plain', 'ghost'] }, icon: { kind: 'enum', values: ['none', ...ICON_NAMES] },
+  }),
+  Badge: block('Badge', 'A small coloured tag.', { text: { kind: 'text', max: 30, fallback: 'New' }, color: { kind: 'color', fallback: DEFAULT_ACCENT } }),
+  Callout: block('Callout', 'A highlighted note: info, success, warning or danger.', { tone: { kind: 'enum', values: ['info', 'success', 'warning', 'danger'] }, title: { kind: 'text', max: 60 }, text: { kind: 'longText', max: 2000 } }),
+  Quote: block('Quote', 'A quotation, and who said it.', { text: { kind: 'longText', max: 1000 }, by: { kind: 'text', max: 60 } }),
+  Code: block('Code', 'Code or commands, with a copy button.', { label: { kind: 'text', max: 40 }, text: { kind: 'longText', max: 5000 } }),
+  List: block('List', 'Bullets, numbers, or a checklist you can tick.', { title: sectionTitle, listStyle: { kind: 'enum', values: ['bullets', 'numbers', 'checklist'] }, items: { kind: 'longText', max: 3000 } }),
+  Table: block('Table', 'A table: one row per line, cells split by |.', { title: sectionTitle, header: { kind: 'bool', fallback: true }, text: { kind: 'longText', max: 5000 } }),
+  Markdown: block('Markdown', 'Formatted text: headings, bold, lists, links and code.', { title: sectionTitle, text: { kind: 'longText', max: 5000 } }),
+  Progress: block('Progress bar', 'How far along something is.', {
+    label: { kind: 'text', max: 60, fallback: 'Progress' }, value: { kind: 'int', min: 0, max: 1_000_000, fallback: 3 }, max: { kind: 'int', min: 1, max: 1_000_000, fallback: 10 }, color: { kind: 'color', fallback: DEFAULT_ACCENT },
+  }),
   Header: { name: 'Top bar', about: 'The bar at the top of the page.', kind: 'layout', props: { sticky: { kind: 'bool', fallback: true }, items: { kind: 'slot' } } },
   FilterBar: { name: 'Filter bar', about: 'A bar for search and filters.', kind: 'layout', props: { items: { kind: 'slot' } } },
   Brand: { name: 'Board name', about: 'The logo and the name of your board.', kind: 'top', props: { name: { kind: 'text', max: 40, fallback: 'Sprint Board' }, logo: { kind: 'bool', fallback: true } } },
@@ -271,6 +310,7 @@ export function sanitize(input: unknown): Layout {
   const seen = new Set<string>();
   const count: Record<string, number> = {};
   let total = 0;
+  let imageBytes = 0;
   const pending: { props: Obj; key: string; spec: Extract<PropSpec, { kind: 'columnRef' }> }[] = [];
 
   function node(n: unknown, depth: number, allow?: readonly string[]): Node | null {
@@ -299,6 +339,13 @@ export function sanitize(input: unknown): Layout {
         case 'sources': props[key] = sources(v); break;
         case 'cardParts': props[key] = cardParts(v); break;
         case 'links': props[key] = links(v); break;
+        case 'url': props[key] = typeof v === 'string' && v.length <= 500 && /^https?:\/\/[^\s/]+\S*$/i.test(v.trim()) ? v.trim() : ''; break;
+        case 'image': {
+          const ok = typeof v === 'string' && v.length <= IMAGE_MAX && imageBytes + v.length <= IMAGE_BUDGET && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(v);
+          props[key] = ok ? v : '';
+          if (ok) imageBytes += (v as string).length;
+          break;
+        }
         case 'columnRef': props[key] = typeof v === 'string' ? v : ''; pending.push({ props, key, spec: p }); break;
         case 'slot': props[key] = (Array.isArray(v) ? v.slice(0, 60) : []).map((c) => node(c, depth + 1, p.allow)).filter((c): c is Node => !!c); break;
       }

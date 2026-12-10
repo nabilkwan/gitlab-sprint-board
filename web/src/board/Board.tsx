@@ -1,6 +1,7 @@
 // The board, its columns and the urgent row. The columns are the Board's own child parts, so in the
 // editor they are dragged, added and removed like any other part of the page.
-import { useLayoutEffect, useRef, type CSSProperties, type DragEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import * as L from '../../../shared/layout.ts';
 import { S, boardView, columnMeta, emit, layoutNow, moveCard, set, useStore } from '../store.ts';
 import { Part, type PuckBits } from '../parts/Part.tsx';
@@ -109,7 +110,7 @@ export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProp
       const lanes = lanesRef.current;
       const cols = [...(lanes?.querySelectorAll<HTMLElement>(':scope > .column') || [])].sort((a, b) => a.offsetLeft - b.offsetLeft);
       const first = cols[0];
-      if (!lanes || !first || first.offsetWidth < lanes.clientWidth * 0.75) return;
+      if (!lanes || !first || first.offsetWidth < lanes.clientWidth * 0.6) return;
       let best: { d: number; col: string } | null = null;
       for (const c of cols) { const d = Math.abs(c.offsetLeft - first.offsetLeft - lanes.scrollLeft); if (!best || d < best.d) best = { d, col: c.dataset.col! }; }
       if (best && best.col !== S.laneTab) set({ laneTab: best.col });
@@ -141,12 +142,27 @@ export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProp
   );
 }
 
-export function UrgentPart({ id, title, color, style, puck }: { id: string; title: string; color: string; style?: L.Style; puck?: PuckBits }) {
+// Phones only: the urgent row is drawn under the top bar while it has cards, or at the top of the page without one.
+function usePhoneTop(on: boolean): HTMLElement | null {
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!on) { setTarget(null); return; }
+    const mq = window.matchMedia('(max-width: 760px)');
+    const pick = () => setTarget(mq.matches ? document.getElementById('phone-top') || document.getElementById('phone-top-page') : null);
+    pick();
+    mq.addEventListener('change', pick);
+    return () => mq.removeEventListener('change', pick);
+  }, [on]);
+  return target;
+}
+
+export function UrgentPart({ id, title, color, phoneTop, style, puck }: { id: string; title: string; color: string; phoneTop: boolean; style?: L.Style; puck?: PuckBits }) {
   useStore();
   const urgent = boardView().byCol.urgent || [];
+  const top = usePhoneTop(phoneTop && !S.editing && urgent.length > 0);
   const fold = () => { localStorage.setItem('urgentFolded', String(!S.urgentFolded)); S.urgentFolded = !S.urgentFolded; emit(); };
-  return (
-    <Part type="Urgent" id={id} style={style} puck={puck} className="blk blk-urgent" label={title}>
+  const part = (
+    <Part type="Urgent" id={id} style={style} puck={puck} className={cx('blk blk-urgent', urgent.length > 0 && 'has-cards')} label={title}>
       <div className="blk-body">
         <section className={cx('urgent-lane column', !urgent.length && 'is-empty', S.urgentFolded && 'folded')} data-col="urgent" style={{ '--col': color } as CSSProperties} {...(S.editing ? {} : dropProps('urgent'))}>
           <div className="column-head">
@@ -161,4 +177,5 @@ export function UrgentPart({ id, title, color, style, puck }: { id: string; titl
       </div>
     </Part>
   );
+  return top ? createPortal(part, top) : part;
 }

@@ -32,8 +32,8 @@ export const S = {
   showHidden: false,
   laneFirst: null as string | null,
   laneTab: null as string | null,
-  // Urgent starts folded on phones, until the person chooses.
-  urgentFolded: localStorage.getItem('urgentFolded') === null ? matchMedia('(max-width: 760px)').matches : localStorage.getItem('urgentFolded') === 'true',
+  // Open unless you folded it: urgent work should be seen first, on phones too.
+  urgentFolded: localStorage.getItem('urgentFolded') === 'true',
   drawer: { cardId: null as string | null, mrKey: null as string | null, issueKey: null as string | null, draft: null as string | null, mrTab: 'comments', issueTab: 'description' },
   unresolvedOnly: saved('unresolvedOnly', 'false') === 'true',
   hideBots: true,

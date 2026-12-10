@@ -291,7 +291,10 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
     name: 'Column', about: 'Shows the cards that fit it. Drag it to reorder.', kind: 'board',
     props: { title: { kind: 'text', max: 40, fallback: 'New column' }, color: { kind: 'color', fallback: CUSTOM_COLOR }, statuses: { kind: 'statuses' }, when: { kind: 'conditions' } },
   },
-  Urgent: { name: 'Urgent row', about: 'Severity 4–5, and work called back after approval.', kind: 'board', max: 1, props: { title: { kind: 'text', max: 40, fallback: 'Urgent' }, color: { kind: 'color', fallback: DEFAULT_COLORS.urgent } } },
+  Urgent: {
+    name: 'Urgent row', about: 'Severity 4–5, and work called back after approval. On phones it moves up under the top bar while it has cards.', kind: 'board', max: 1,
+    props: { title: { kind: 'text', max: 40, fallback: 'Urgent' }, color: { kind: 'color', fallback: DEFAULT_COLORS.urgent }, phoneTop: { kind: 'bool', fallback: true } },
+  },
   Counters: { name: 'Counters', about: 'Need you, new comments, failing pipelines and open MRs.', kind: 'info', props: { title: sectionTitle } },
   Notifications: { name: 'Notifications', about: 'Your recent GitLab notifications.', kind: 'info', props: { title: sectionTitle, unreadOnly: { kind: 'bool', fallback: false } } },
   Mentions: { name: 'Mentions', about: 'Where people mentioned you.', kind: 'info', props: { title: sectionTitle, pendingOnly: { kind: 'bool', fallback: true } } },
@@ -490,23 +493,24 @@ const topBar = (): Node => n('Header', {
 });
 const filterBar = (): Node => n('FilterBar', { items: [n('Search'), n('SeverityFilter'), n('SortSelect'), n('DoneToggle', { label: 'Done' }), n('HiddenToggle', { label: 'Hidden' })] });
 const board = (st: Style = {}): Node => n('Board', { tabs: true, card: cardParts(null), sources: sources(null), rules: [], columns: defaultColumns(), style: { height: 'screen', ...st } });
-const urgent = (): Node => n('Urgent', { title: 'Urgent', color: DEFAULT_COLORS.urgent });
+const urgent = (): Node => n('Urgent', { title: 'Urgent', color: DEFAULT_COLORS.urgent, phoneTop: true });
 const main = (items: Node[]): Node => n('Group', { direction: 'column', gap: 'normal', items, style: { padding: 'normal' } });
 
 export const TEMPLATES: Record<string, { name: string; about: string; content: () => Node[] }> = {
-  classic: { name: 'Board', about: 'The board with the urgent row under it.', content: () => [topBar(), filterBar(), main([board(), urgent()])] },
+  classic: { name: 'Board', about: 'The urgent row across the top, and the board under it.', content: () => [topBar(), filterBar(), main([urgent(), board()])] },
   focus: {
-    name: 'Focus', about: 'A heading and counters on top, the board, then a note beside the urgent row.',
+    name: 'Focus', about: 'A heading and counters on top, then the urgent row and the board.',
     content: () => [topBar(), filterBar(), main([
       n('Group', { direction: 'row', gap: 'normal', align: 'center', justify: 'between', items: [n('Heading', { text: 'This sprint', size: 'large' }), n('Counters')] }),
+      urgent(),
       board(),
-      n('Group', { direction: 'grid', columns: 2, gap: 'normal', items: [n('Text', { text: '' }), urgent()] }),
     ])],
   },
   sidebar: {
-    name: 'Board with sidebar', about: 'The board and urgent row on the left, notifications and due dates on the right, split by a line you can move.',
+    name: 'Board with sidebar', about: 'The urgent row across the top; under it the board on the left and notifications and due dates on the right, split by a line you can move.',
     content: () => [topBar(), filterBar(), main([
-      n('Split', { at: 72, line: true, gap: 'normal', scroll: 'page', phoneFirst: 'left', left: [board(), urgent()], right: [n('Notifications'), n('DueSoon', { days: 14 })] }),
+      urgent(),
+      n('Split', { at: 72, line: true, gap: 'normal', scroll: 'page', phoneFirst: 'left', left: [board()], right: [n('Notifications'), n('DueSoon', { days: 14 })] }),
     ])],
   },
   review: {
@@ -514,14 +518,14 @@ export const TEMPLATES: Record<string, { name: string; about: string; content: (
     content: () => [topBar(), filterBar(), main([
       n('Counters'),
       n('Group', { direction: 'row', gap: 'normal', align: 'stretch', items: [n('ReviewList', { column: 'review', style: { width: 'twoThirds' } }), n('Group', { direction: 'column', gap: 'normal', items: [n('Pipelines'), n('Mentions', { pendingOnly: true })], style: { width: 'fill' } })] }),
-      board(), urgent(),
+      urgent(), board(),
     ])],
   },
   planner: {
     name: 'Planner', about: 'Notes and links beside the board.',
     content: () => [topBar(), filterBar(), main([
-      n('Group', { direction: 'row', gap: 'normal', align: 'stretch', items: [board({ width: 'fill' }), n('Group', { direction: 'column', gap: 'normal', items: [n('Notes'), n('Links')], style: { width: 'third' } })] }),
       urgent(),
+      n('Group', { direction: 'row', gap: 'normal', align: 'stretch', items: [board({ width: 'fill' }), n('Group', { direction: 'column', gap: 'normal', items: [n('Notes'), n('Links')], style: { width: 'third' } })] }),
     ])],
   },
 };

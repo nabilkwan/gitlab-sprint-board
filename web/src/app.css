@@ -255,3 +255,25 @@ html.editing .split-side { outline: 1px dashed var(--line-2); outline-offset: -1
 html.pick-group [data-pick] [data-puck-component], html.pick-group [data-pick] [data-puck-dropzone] { pointer-events: none !important; }
 html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #8b99ff) !important; outline-offset: 3px; cursor: grab; }
 .ed-hint { color: var(--puck-color-text-muted); font-size: 12px; margin-right: 6px; align-self: center; }
+
+/* ---------- urgent row: stands out while it has cards, and moves up on phones ---------- */
+.blk-urgent.has-cards .urgent-lane { border-color: color-mix(in srgb, var(--col) 55%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--col) 25%, transparent), 0 6px 28px color-mix(in srgb, var(--col) 18%, transparent); }
+.blk-urgent.has-cards .column-count { color: #fff; background: var(--col); border-color: var(--col); }
+.phone-top:empty { display: none; }
+@media (max-width: 760px) {
+  .phone-top { padding: 0 12px; }
+  .phone-top .blk-urgent .urgent-lane { max-height: 40dvh; }
+
+  /* Columns leave room for the next one to show, so it's clear there is more to the side. */
+  .lanes { gap: 8px; scroll-padding-inline: 0; }
+  .lanes > .column { flex: 0 0 calc(100% - 56px); }
+  .lane-tabs { gap: 6px; }
+  .lane-tab { height: 30px; padding: 0 10px; font-size: 12px; }
+  .column-head { padding: 9px 10px 7px; gap: 6px; }
+  .column-title { font-size: 12.5px; }
+  .column-hint { padding: 0 10px 6px; font-size: 11px; }
+  .column-body { padding: 8px; gap: 8px; }
+  .card { padding: 9px 10px; }
+  .card-title { font-size: 13px; }
+  .urgent-body .card { width: min(280px, 74vw); }
+}

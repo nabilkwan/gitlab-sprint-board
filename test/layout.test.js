@@ -186,5 +186,17 @@ test('a split holds two sides, with the line between them kept between 15% and 8
   let side = null;
   L.walk(L.TEMPLATES.sidebar.content(), (n) => { if (n.type === 'Split') side = n; });
   assert.ok(side, 'the sidebar template is a split');
-  assert.deepEqual(side.props.left.map((n) => n.type), ['Board', 'Urgent']);
+  assert.deepEqual(side.props.left.map((n) => n.type), ['Board']);
+});
+
+test('the urgent row comes before the board in every template, and moves up on phones unless turned off', () => {
+  for (const [k, tpl] of Object.entries(L.TEMPLATES)) {
+    const order = types({ page: { content: tpl.content() } }).filter((x) => x === 'Urgent' || x === 'Board');
+    assert.deepEqual(order, ['Urgent', 'Board'], k);
+  }
+  let inSplit = false;
+  L.walk(L.TEMPLATES.sidebar.content(), (n) => { if (n.type === 'Split') L.walk([...n.props.left, ...n.props.right], (c) => { if (c.type === 'Urgent') inSplit = true; }); });
+  assert.equal(inSplit, false, 'the sidebar template keeps the urgent row across the whole page');
+  assert.equal(one('Urgent', {}).props.phoneTop, true);
+  assert.equal(one('Urgent', { phoneTop: false }).props.phoneTop, false);
 });

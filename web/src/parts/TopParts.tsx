@@ -24,7 +24,7 @@ export function GroupPart({ id, style, puck, direction, columns, gap, align, jus
 
 export function HeaderPart({ id, style, puck, sticky, items: Items }: Base & { sticky: boolean; items: any }) {
   useStore();
-  return (
+  const bar = (
     <Part type="Header" id={id} style={style} puck={puck} as="header" className={cx('topbar hdr', sticky && 'is-sticky', S.topOpen && 'open')} label="Top bar">
       <Items className="hdr-items" minEmptyHeight={40} />
       <button className="btn hdr-more" type="button" aria-expanded={S.topOpen} title="More" onClick={(e) => { e.stopPropagation(); set({ topOpen: !S.topOpen, filtersOpen: false }); }}>
@@ -32,6 +32,9 @@ export function HeaderPart({ id, style, puck, sticky, items: Items }: Base & { s
       </button>
     </Part>
   );
+  // On phones the urgent row moves just under the bar (board/Board.tsx usePhoneTop). Not in the editor,
+  // where a part must be one element.
+  return puck?.isEditing ? bar : <>{bar}<div id="phone-top" className="phone-top" /></>;
 }
 
 export function FilterBarPart({ id, style, puck, items: Items }: Base & { items: any }) {

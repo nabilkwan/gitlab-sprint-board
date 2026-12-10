@@ -385,6 +385,8 @@ data/state.json      your moves, splits, tracked/hidden items, read and seen tim
 
 If you need it on a server, put it behind an authenticating reverse proxy with HTTPS, restrict it to your own access, and add a `Host` allowlist first. Contributions that fix the items above are welcome.
 
+Screenshots of every view with a normal amount of work and with a lot of it are in [docs/screens.md](docs/screens.md).
+
 ## Troubleshooting
 
 | Symptom | Check |

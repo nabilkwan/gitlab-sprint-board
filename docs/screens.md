@@ -1,0 +1,77 @@
+# How the board looks with a normal amount of work, and with a lot
+
+Screenshots of each view at two levels. **Normal** is a typical sprint for one person. **A lot** is roughly the point
+where the page starts to feel crowded. All names, projects and work items are made up.
+
+To make them again after a change: `npm run build && node scripts/screens.js` (it needs `playwright-core`; set
+`PLAYWRIGHT_CORE` to its folder if it isn't installed in the project). The script runs the real server and page and
+only makes up the board, notification and mention data, so no GitLab is needed.
+
+| | Normal | A lot |
+|---|---|---|
+| Cards on the board | 11, 2–3 per column | 48, 7–14 per column |
+| Urgent | 1 | 6 |
+| MRs you review | 2 | 12 |
+| Backlog | 3 | 24 |
+| Notifications | 7 (3 unread) | 81 (41 unread) |
+| Mentions | 3 (1 new) | 28 (12 new) |
+| Failing pipelines | 1 | 11 |
+
+Desktop shots are 1600×900, the phone shot 390×844.
+
+## Board with sidebar
+
+The urgent row across the top, the board on the left, notifications and due dates on the right.
+
+| Normal | A lot |
+|---|---|
+| ![Board, normal](screens/board-normal.png) | ![Board, a lot](screens/board-lots.png) |
+
+## Review dashboard
+
+Counters, the review list, failing pipelines and mentions above the board.
+
+| Normal | A lot |
+|---|---|
+| ![Dashboard, normal](screens/dashboard-normal.png) | ![Dashboard, a lot](screens/dashboard-lots.png) |
+
+## Notifications
+
+| Normal | A lot |
+|---|---|
+| ![Notifications, normal](screens/notifications-normal.png) | ![Notifications, a lot](screens/notifications-lots.png) |
+
+## Mentions
+
+| Normal | A lot |
+|---|---|
+| ![Mentions, normal](screens/mentions-normal.png) | ![Mentions, a lot](screens/mentions-lots.png) |
+
+## Review list
+
+| Normal | A lot |
+|---|---|
+| ![Review list, normal](screens/review-list-normal.png) | ![Review list, a lot](screens/review-list-lots.png) |
+
+## Backlog
+
+| Normal | A lot |
+|---|---|
+| ![Backlog, normal](screens/backlog-normal.png) | ![Backlog, a lot](screens/backlog-lots.png) |
+
+## Phone
+
+| Normal | A lot |
+|---|---|
+| ![Phone, normal](screens/phone-normal.png) | ![Phone, a lot](screens/phone-lots.png) |
+
+## Where "a lot" starts to feel like too much
+
+- **Top bar:** with big counts and badges it no longer fits on one line at 1600 px and wraps to two, pushing the page down.
+- **Urgent row:** six cards take about 270 px, and every card stretches to the height of the tallest one, so short cards
+  are mostly empty (clearest on the phone).
+- **Board:** with both of the above, "Fill the screen" hits its 360 px minimum and each column shows only 2–3 cards.
+- **Notifications:** pipeline failures read "Pipeline pipeline failed on …", because the sender is named "Pipeline"
+  and the text starts with "pipeline".
+- The dialogs (mentions, review list, backlog) and the notification panel scroll inside themselves and stay readable
+  at this level.

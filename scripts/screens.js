@@ -1,0 +1,203 @@
+'use strict';
+// Screenshots of the board at a normal amount of work and at a lot of it, for docs/screens.md.
+// Runs the real server and page; only the board, notification and mention data are made up (no GitLab needed).
+//   npm run build && node scripts/screens.js
+// Needs playwright-core with a Chromium it can launch: set PLAYWRIGHT_CORE to its folder if it isn't installed here.
+const fs = require('node:fs');
+const path = require('node:path');
+const { startHub } = require('../test/helpers.js');
+const L = require('../shared/layout.ts');
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+
+const OUT = path.join(__dirname, '..', 'docs', 'screens');
+const DAY = 864e5;
+const NOW = Date.now();
+const ago = (days) => new Date(NOW - days * DAY).toISOString();
+const dateIn = (days) => new Date(NOW + days * DAY).toISOString().slice(0, 10);
+
+// The same made-up data on every run.
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const pick = (list) => list[Math.floor(rnd() * list.length)];
+
+const PEOPLE = ['alice', 'bob', 'carol', 'dan', 'erin', 'frank', 'grace', 'heidi'];
+const PROJECTS = [['demo/api', 7], ['demo/web', 8], ['demo/worker', 9], ['demo/mobile', 10]];
+const THINGS = ['login page', 'payment form', 'export to CSV', 'search results', 'settings screen', 'nightly report', 'webhook retries', 'user invites',
+  'password reset', 'dark mode', 'audit log', 'rate limits', 'file uploads', 'email templates', 'session timeout', 'order history'];
+const VERBS = ['Fix', 'Add', 'Speed up', 'Clean up', 'Handle errors in', 'Translate', 'Test', 'Redesign'];
+const LONG = ['when the list has more than a thousand rows', 'for people on slow connections', 'after the last release', 'on small phones'];
+const SAYS = ['Can you take another look at this?', 'Left a few comments on the tests.', 'This breaks on Safari for me.', 'Looks good, one small question.',
+  'Could we split this into two MRs?', 'Pipeline is red again, the lint step.', 'Thanks! Merging after the release.'];
+
+const user = (u) => ({ username: u, name: u[0].toUpperCase() + u.slice(1) });
+let nextIid = 100;
+
+function makeIssue(project, pid, title, extra = {}) {
+  const iid = nextIid++;
+  return { key: `${pid}#${iid}`, gid: 9000 + iid, projectId: pid, ref: `${project}#${iid}`, project, iid, title, url: '#', state: 'opened',
+    labels: [], milestone: null, othersNotes: [], othersEvents: [], dueDate: null, tracked: false, request: false, ...extra };
+}
+
+function makeMR(project, pid, title, extra = {}) {
+  const iid = nextIid++;
+  return { key: `${pid}!${iid}`, gid: 7000 + iid, ref: `${project}!${iid}`, homeRefs: [], project, projectId: pid, iid, title, url: '#', state: 'opened',
+    draft: false, isTest: false, author: 'me', reviewers: [], assignees: ['me'], approvedByMe: false, sourceBranch: `${iid}-${title.toLowerCase().replace(/[^a-z]+/g, '-').slice(0, 30)}`,
+    targetBranch: 'main', mergeStatus: 'mergeable', conflicts: false, pipeline: null, commentCount: 0, unresolved: 0, newComments: 0, lastComment: null,
+    othersEvents: [], othersNotes: [], decision: null, needsYou: false, urgent: false, urgentReason: null, approvedAt: null, auto: 'created', reason: '',
+    updatedAt: ago(rnd() * 5), mergedAt: null, closedAt: null, ...extra };
+}
+
+const REASONS = { notStarted: 'No branch or MR yet', inProgress: 'Branch pushed, no MR yet', created: 'MR open, waiting for a reviewer', review: 'With the reviewer', approved: 'Cleared to merge', urgent: 'Severity 5' };
+
+function makeCard(column, { long = false, due = null, severity = null, backlog = false, busy = false } = {}) {
+  const [project, pid] = pick(PROJECTS);
+  const title = `${pick(VERBS)} ${pick(THINGS)}${long ? ` ${pick(LONG)}` : ''}`;
+  const labels = severity ? [`Severity::${severity}`] : [];
+  const issue = makeIssue(project, pid, title, { labels, dueDate: due });
+  const mrs = [];
+  if (['created', 'review', 'approved', 'urgent'].includes(column) && (column !== 'urgent' || rnd() < 0.5)) {
+    const reviewers = column === 'created' ? [] : [pick(PEOPLE)];
+    const failed = busy ? rnd() < 0.35 : rnd() < 0.12;
+    const comments = busy ? Math.floor(rnd() * 9) : Math.floor(rnd() * 3);
+    const by = pick(PEOPLE);
+    mrs.push(makeMR(project, pid, title, {
+      reviewers, auto: column === 'urgent' ? 'review' : column, reason: REASONS[column],
+      pipeline: { id: nextIid * 10, status: failed ? 'failed' : column === 'created' && rnd() < 0.3 ? 'running' : 'success', url: '#', at: ago(rnd()) },
+      commentCount: comments + 2, newComments: comments, unresolved: Math.min(comments, 3), needsYou: comments > 0 && column === 'review',
+      lastComment: comments ? { by, at: ago(rnd()), excerpt: pick(SAYS) } : null,
+      othersNotes: Array.from({ length: comments }, (_, k) => ({ id: nextIid * 100 + k, at: ago(rnd() * 3), by: pick(PEOPLE), name: by, excerpt: pick(SAYS) })),
+      approvedAt: column === 'approved' ? ago(backlog ? 9 + rnd() * 20 : rnd() * 3) : null,
+      draft: column === 'created' && rnd() < 0.2,
+    }));
+  }
+  const updatedAt = ago(rnd() * (backlog ? 30 : 9));
+  return {
+    id: `i:${issue.ref}`, title, issues: [issue], mrs, branches: column === 'notStarted' ? [] : [{ name: `${issue.iid}-work` }],
+    auto: column, column, reason: column === 'urgent' ? `Severity ${severity}` : REASONS[column], manual: false, done: backlog, cancelled: false,
+    standaloneMR: false, split: false, approvedAt: mrs[0]?.approvedAt || null, drafts: [], labels,
+    roles: { assigned: true, wrote: false, reviewing: false, approved: false }, priority: null,
+    severity: severity ? `Severity::${severity}` : null, severityLevel: severity || 0, attention: 0, updatedAt, mentionedMRs: [], hidden: false, backlog,
+  };
+}
+
+// MRs by others where you are the reviewer (the review list and "need you").
+function reviewCard(busy) {
+  const [project, pid] = pick(PROJECTS);
+  const title = `${pick(VERBS)} ${pick(THINGS)}`;
+  const author = pick(PEOPLE);
+  const comments = busy ? Math.floor(rnd() * 6) : Math.floor(rnd() * 2);
+  const mr = makeMR(project, pid, title, { author, assignees: [author], reviewers: ['me'], auto: 'review', reason: `Waiting for your review`,
+    pipeline: { id: nextIid * 10, status: rnd() < 0.15 ? 'failed' : 'success', url: '#', at: ago(rnd()) }, newComments: comments, commentCount: comments + 1,
+    lastComment: comments ? { by: author, at: ago(rnd()), excerpt: pick(SAYS) } : null, needsYou: true });
+  return { id: `m:${mr.ref}`, title, issues: [], mrs: [mr], branches: [], auto: 'review', column: 'review', reason: 'Waiting for your review', manual: false,
+    done: false, cancelled: false, standaloneMR: true, split: false, approvedAt: null, drafts: [], labels: [],
+    roles: { assigned: false, wrote: false, reviewing: true, approved: false }, priority: null, severity: null, severityLevel: 0, attention: 1,
+    updatedAt: mr.updatedAt, mentionedMRs: [], hidden: false, backlog: false };
+}
+
+// counts: cards per column, then the rest.
+function makeData(level) {
+  seed = level === 'normal' ? 7 : 11;
+  nextIid = 100;
+  const busy = level !== 'normal';
+  const per = busy ? { notStarted: 14, inProgress: 9, created: 8, review: 10, approved: 7 } : { notStarted: 3, inProgress: 2, created: 2, review: 2, approved: 2 };
+  const cards = [];
+  for (const [col, n] of Object.entries(per)) {
+    for (let k = 0; k < n; k++) {
+      const due = rnd() < (busy ? 0.35 : 0.25) ? dateIn(Math.floor(rnd() * 16) - (busy ? 3 : 0)) : null;
+      cards.push(makeCard(col, { long: rnd() < 0.3, due, severity: rnd() < 0.2 ? pick([2, 3]) : null, busy }));
+    }
+  }
+  for (let k = 0; k < (busy ? 6 : 1); k++) cards.push(makeCard('urgent', { severity: pick([4, 5]), long: rnd() < 0.4, due: rnd() < 0.5 ? dateIn(Math.floor(rnd() * 4)) : null, busy }));
+  for (let k = 0; k < (busy ? 12 : 2); k++) cards.push(reviewCard(busy));
+  for (let k = 0; k < (busy ? 24 : 3); k++) cards.push(makeCard('approved', { backlog: true, busy }));
+
+  const live = cards.filter((c) => !c.backlog);
+  const KINDS = [['comment', 'commented on'], ['mentioned', 'mentioned you on'], ['review_requested', 'asked you to review'], ['approval_required', 'approved'], ['assigned', 'assigned you to']];
+  const notifications = [];
+  for (let k = 0; k < (busy ? 70 : 6); k++) {
+    const c = pick(live);
+    const target = c.mrs[0] ? { ref: c.mrs[0].ref, kind: 'mr', title: c.mrs[0].title, url: '#' } : { ref: c.issues[0].ref, kind: 'issue', title: c.issues[0].title, url: '#' };
+    const [kind, text] = pick(KINDS);
+    const at = ago(k * (busy ? 0.25 : 1.2) + rnd() * 0.2);
+    notifications.push({ id: `n:${k}`, kind, text, at, actor: user(pick(PEOPLE)), bot: false, target, excerpt: kind === 'comment' || kind === 'mentioned' ? pick(SAYS) : null,
+      cardId: c.id, ...(c.mrs[0] ? { mrKey: c.mrs[0].key } : { issueKey: c.issues[0].key }), unread: k < (busy ? 30 : 2) });
+  }
+  for (const c of live) for (const m of c.mrs) if (m.pipeline?.status === 'failed') {
+    notifications.push({ id: `p:${m.pipeline.id}`, kind: 'build_failed', text: 'pipeline failed on', at: m.pipeline.at, actor: { username: 'gitlab', name: 'Pipeline' }, bot: false,
+      target: { ref: m.ref, kind: 'mr', title: m.title, url: '#' }, excerpt: null, cardId: c.id, mrKey: m.key, unread: true });
+  }
+  notifications.sort((a, b) => b.at.localeCompare(a.at));
+
+  const mentions = Array.from({ length: busy ? 28 : 3 }, (_, k) => {
+    const c = pick(live);
+    const t = c.mrs[0] || c.issues[0];
+    const said = `@me ${pick(SAYS)}`;
+    return { id: 500 + k, action: k % 3 ? 'mentioned' : 'directly_addressed', pending: k < (busy ? 20 : 2), kind: c.mrs[0] ? 'mr' : 'issue', ref: t.ref, title: t.title,
+      targetState: 'opened', url: '#', author: user(pick(PEOPLE)), bot: false, at: ago(k * (busy ? 0.4 : 1.5)), excerpt: said, html: `<p>${said}</p>`, cardId: c.id, unseen: k < (busy ? 12 : 1) };
+  });
+
+  return {
+    board: { generatedAt: new Date().toISOString(), tookMs: 120, me: 'me', gitlab: 'https://gitlab.example.com', columns: ['notStarted', 'inProgress', 'created', 'review', 'approved'],
+      backlogDays: 7, ui: { shortNames: [], draftsDir: '~/mr-drafts', validateCommand: null }, cards },
+    notifications: { seenAt: ago(2), unreadCount: notifications.filter((n) => n.unread).length, items: notifications },
+    mentions: { pendingCount: mentions.filter((m) => m.pending).length, unseenCount: mentions.filter((m) => m.unseen).length, items: mentions },
+  };
+}
+
+// What each screenshot shows. open() leaves the page showing it.
+const DESKTOP = { width: 1600, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const SHOTS = [
+  { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
+  { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
+  { name: 'notifications', title: 'Notifications', template: 'classic', size: DESKTOP, open: (p) => p.click('.topbar button:has-text("Notifications")') },
+  { name: 'mentions', title: 'Mentions', template: 'classic', size: DESKTOP, open: (p) => p.click('.topbar button:has-text("Mentions")') },
+  { name: 'review-list', title: 'Review list', template: 'classic', size: DESKTOP, open: (p) => p.click('.topbar button:has-text("Review list")') },
+  { name: 'backlog', title: 'Backlog', template: 'classic', size: DESKTOP, open: (p) => p.click('.topbar button:has-text("Backlog")') },
+  { name: 'phone', title: 'Phone', template: 'classic', size: PHONE, phone: true },
+];
+
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
+  const afters = [];
+  const h = await startHub({ after: (f) => afters.push(f) }, { tokens: { tok: { id: 1, username: 'me', issues: [] } }, config: { mode: 'public' } });
+  const browser = await chromium.launch();
+  try {
+    const first = await browser.newContext();
+    const login = await first.newPage();
+    await login.goto(h.origin);
+    await login.fill('input[name=token]', 'tok');
+    await login.click('button[type=submit]');
+    await login.waitForSelector('.part-Board');
+    const storageState = await first.storageState();
+    await first.close();
+
+    const report = [];
+    for (const level of ['normal', 'lots']) {
+      const data = makeData(level);
+      for (const shot of SHOTS) {
+        const ctx = await browser.newContext({ storageState, viewport: shot.size, isMobile: !!shot.phone, hasTouch: !!shot.phone, deviceScaleFactor: 1 });
+        const page = await ctx.newPage();
+        const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+        await page.route(/\/api\/board(\?.*)?$/, (r) => r.fulfill(json({ ...data.board, layout: L.defaultLayout(shot.template) })));
+        await page.route(/\/api\/notifications(\?.*)?$/, (r) => r.fulfill(json(data.notifications)));
+        await page.route(/\/api\/mentions(\?.*)?$/, (r) => r.fulfill(json(data.mentions)));
+        await page.goto(h.origin);
+        await page.waitForSelector('.part-Board .column');
+        await page.waitForTimeout(500);
+        if (shot.open) { await shot.open(page); await page.waitForTimeout(500); }
+        const file = `${shot.name}-${level}.png`;
+        await page.screenshot({ path: path.join(OUT, file) });
+        report.push(file);
+        await ctx.close();
+      }
+    }
+    console.log(report.join('\n'));
+  } finally {
+    await browser.close();
+    for (const f of afters) await f();
+  }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

@@ -65,9 +65,13 @@ export function FoldPart({ id, style, puck, title, open, items: Items }: Base & 
 }
 
 export function ImagePart({ id, style, puck, src, alt, caption, fit }: Base & { src: string; alt: string; caption: string; fit: string }) {
+  const [broken, setBroken] = useState('');
+  const failed = !!src && broken === src;
   return (
     <Part type="Image" id={id} style={style} puck={puck} as="div" className={cx('img-part', `fit-${fit}`)}>
-      {src ? <figure><img src={src} alt={alt} />{caption && <figcaption>{caption}</figcaption>}</figure> : <Empty>No picture yet. Edit board to upload one.</Empty>}
+      {!src ? <Empty>No picture yet. Edit board to upload one or paste a link.</Empty>
+        : failed ? <Empty>The picture at this link didn't load.</Empty>
+        : <figure><img src={src} alt={alt} referrerPolicy="no-referrer" loading="lazy" onError={() => setBroken(src)} />{caption && <figcaption>{caption}</figcaption>}</figure>}
     </Part>
   );
 }

@@ -238,20 +238,38 @@ async function shrink(file: File): Promise<string> {
 }
 export function ImageField({ value, onChange }: FieldProps<string>) {
   const [error, setError] = useState('');
+  const linked = L.isImageLink(value);
+  const [link, setLink] = useState(linked ? value : '');
+  const [broken, setBroken] = useState(false);
+  const useLink = () => {
+    const v = link.trim();
+    if (!v) return;
+    if (!L.isImageLink(v)) return setError('Use a link that starts with https:// and has no spaces.');
+    setError('');
+    setBroken(false);
+    onChange(v);
+  };
   return (
     <div className="ed-row">
       <div className="ed-label">Picture</div>
-      {value && <img className="ed-image" src={value} alt="" />}
+      {value && <img className="ed-image" src={value} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} onLoad={() => setBroken(false)} />}
       <div className="ed-field">
-        <label className="btn btn-sm">{value ? 'Replace' : 'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={async (e) => {
+        <label className="btn btn-sm">{value && !linked ? 'Replace' : 'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={async (e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
           if (!file) return;
-          try { setError(''); onChange(await shrink(file)); } catch (err: any) { setError(err.message || 'Could not read that picture.'); }
+          try { setError(''); setLink(''); onChange(await shrink(file)); } catch (err: any) { setError(err.message || 'Could not read that picture.'); }
         }} /></label>
-        {value && <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange('')}>Remove</button>}
+        {value && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setLink(''); onChange(''); }}>Remove</button>}
       </div>
-      <div className="ed-sub">{error || `Stored with your board, so it's kept small (about ${Math.round(L.IMAGE_MAX / 1366)} KB). All pictures on a page share about ${Math.round(L.IMAGE_BUDGET / 1366)} KB.`}</div>
+      <div className="ed-field ed-link">
+        <input className="ed-input" type="url" inputMode="url" placeholder="Or paste a link: https://…" value={link} aria-label="Picture link"
+          onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); useLink(); } }} />
+        <button type="button" className="btn btn-sm" disabled={!link.trim() || link.trim() === value} onClick={useLink}>Use link</button>
+      </div>
+      <div className="ed-sub">{error || (broken && linked ? "That link didn't load a picture. Check it opens in a new tab." : linked
+        ? 'Loaded from the link each time the board opens, so it shows whatever that address holds.'
+        : `Uploads are stored with your board, so they're kept small (about ${Math.round(L.IMAGE_MAX / 1366)} KB; all uploads on a page share about ${Math.round(L.IMAGE_BUDGET / 1366)} KB). Links have no size limit.`)}</div>
     </div>
   );
 }

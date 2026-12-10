@@ -148,7 +148,7 @@ test('buttons open only web links or the board\'s own panels', () => {
 
 test('images are small pictures stored in the page, and the page has a total size for them', () => {
   assert.equal(one('Image', { src: png(100) }).props.src, png(100));
-  assert.equal(one('Image', { src: 'https://example.com/a.png' }).props.src, '', 'no outside pictures');
+  assert.equal(one('Image', { src: 'http://example.com/a.png' }).props.src, '', 'links must be https');
   assert.equal(one('Image', { src: 'data:image/svg+xml;base64,AAAA' }).props.src, '', 'no SVG, which can hold scripts');
   assert.equal(one('Image', { src: png(L.IMAGE_MAX + 1) }).props.src, '');
   const many = L.sanitize({ page: { root: { props: {} }, content: [1, 2, 3].map((i) => ({ type: 'Image', props: { id: `i${i}`, src: png(L.IMAGE_MAX - 30) } })) } });
@@ -199,4 +199,16 @@ test('the urgent row comes before the board in every template, and moves up on p
   assert.equal(inSplit, false, 'the sidebar template keeps the urgent row across the whole page');
   assert.equal(one('Urgent', {}).props.phoneTop, true);
   assert.equal(one('Urgent', { phoneTop: false }).props.phoneTop, false);
+});
+
+test('a picture can be a link: https only, kept short, and it does not count toward the size budget', () => {
+  const src = (v) => one('Image', { src: v }).props.src;
+  assert.equal(src('https://example.com/team.png'), 'https://example.com/team.png');
+  assert.equal(src('  https://example.com/a b.png '), '', 'spaces inside a link are refused');
+  for (const bad of ['http://example.com/a.png', 'javascript:alert(1)', '//example.com/a.png', 'data:image/svg+xml;base64,PHN2Zz4=', `https://example.com/${'a'.repeat(1100)}`, 'https://example.com/"onerror=x']) {
+    assert.equal(src(bad), '', bad);
+  }
+  // Many linked pictures fit where uploaded ones would run out of room.
+  const page = L.sanitize({ v: 3, page: { root: { props: {} }, content: Array.from({ length: 30 }, (_, k) => ({ type: 'Image', props: { id: `im${k}`, src: `https://example.com/${k}.png` } })) } });
+  assert.equal(page.page.content.filter((n) => n.props.src).length, 30);
 });

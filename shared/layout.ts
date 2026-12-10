@@ -200,6 +200,9 @@ const sectionTitle: PropSpec = { kind: 'text', max: 40 };
 // Icons a part can show; web/src/lib/util.tsx ICONS draws them.
 export const ICON_NAMES = ['star', 'check', 'flag', 'bell', 'at', 'box', 'list', 'plus', 'sync', 'search', 'user', 'chat', 'pin', 'external', 'clock', 'calendar', 'info', 'warning', 'code', 'link', 'home', 'chart', 'folder', 'bug', 'rocket', 'heart', 'bolt'] as const;
 // Pictures are stored inside the page, so they stay small: the whole page must fit in one save.
+export const IMAGE_LINK_MAX = 1000;
+// https only, with no spaces, quotes or angle brackets.
+export const isImageLink = (v: unknown): boolean => typeof v === 'string' && v.trim().length <= IMAGE_LINK_MAX && /^https:\/\/[^\s/"'<>]+[^\s"'<>]*$/i.test(v.trim());
 export const IMAGE_MAX = 40_000;
 export const IMAGE_BUDGET = 48_000;
 // What a button can do: open a web link, or one of the board's own panels.
@@ -360,6 +363,8 @@ export function sanitize(input: unknown): Layout {
         case 'links': props[key] = links(v); break;
         case 'url': props[key] = typeof v === 'string' && v.length <= 500 && /^https?:\/\/[^\s/]+\S*$/i.test(v.trim()) ? v.trim() : ''; break;
         case 'image': {
+          // A link is loaded by the viewer's browser and takes almost no room; an upload is stored in the page.
+          if (isImageLink(v)) { props[key] = (v as string).trim(); break; }
           const ok = typeof v === 'string' && v.length <= IMAGE_MAX && imageBytes + v.length <= IMAGE_BUDGET && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(v);
           props[key] = ok ? v : '';
           if (ok) imageBytes += (v as string).length;

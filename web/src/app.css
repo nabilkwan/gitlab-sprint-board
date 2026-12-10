@@ -294,3 +294,6 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
   .blk-board:not([data-height]):not([data-hpx]) { min-height: calc(100dvh - 24px); }
   .blk-board:not([data-height]):not([data-hpx]) .column-body { max-height: none; }
 }
+.ed-link { display: flex; gap: 6px; margin-top: 6px; }
+.ed-input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: 4px; border: 1px solid rgb(42, 49, 64); background: rgb(17, 20, 27); color: rgb(230, 233, 239); font: inherit; font-size: 13px; }
+.ed-input:focus { outline: 2px solid var(--puck-color-azure-05, #8b99ff); outline-offset: 0; }

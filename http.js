@@ -3,9 +3,11 @@
 
 const gitlabUrl = (config) => config.gitlabUrl || `https://${config.gitlabHost}`;
 
+// img-src allows any https picture: pictures on a page can be links (shared/layout.ts isImageLink). Referrer-Policy
+// keeps the board's address from those hosts.
 function createSend(web) {
   const headers = {
-    'Content-Security-Policy': `default-src 'self'; img-src 'self' data: ${web} https://secure.gravatar.com https://www.gravatar.com; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'`,
+    'Content-Security-Policy': `default-src 'self'; img-src 'self' data: https: ${web}; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'`,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
   };

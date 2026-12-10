@@ -116,25 +116,38 @@ button.stat { font: inherit; font-size: 12px; }
 }
 
 /* ---------- the editor ---------- */
-.editor-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; color: initial; }
+/* Puck's panels are dark whatever the page's own theme; its colours all come from these tokens. */
+.editor-shell {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--puck-color-text); color-scheme: dark;
+  --puck-color-grey-01: #fafafa; --puck-color-grey-02: #eef0f4; --puck-color-grey-03: #d5d9e1; --puck-color-grey-04: #b6bdca;
+  --puck-color-grey-05: #8b93a3; --puck-color-grey-06: #6b7383; --puck-color-grey-07: #555d6c; --puck-color-grey-08: #3a4150;
+  --puck-color-grey-09: #2a3140; --puck-color-grey-10: #222836; --puck-color-grey-11: #1a1f29; --puck-color-grey-12: #151921;
+  --puck-color-surface: #11141b; --puck-color-surface-muted: #0d1016; --puck-color-surface-subtle: #151921; --puck-color-surface-inverse: #e6e9ef;
+  --puck-color-border: #2a3140; --puck-color-border-muted: #1f2530; --puck-color-border-hover: #4b5566; --puck-color-border-inverse: #4b5566;
+  --puck-color-text: #e6e9ef; --puck-color-text-secondary: #c3c9d4; --puck-color-text-muted: #9aa2b1; --puck-color-text-subtle: #7a8292; --puck-color-text-inverse: #0f1115;
+  --puck-color-interactive: #8b99ff; --puck-color-interactive-hover: #a3aeff; --puck-color-interactive-active: #b8c0ff;
+  --puck-color-interactive-soft: rgba(124, 140, 255, 0.1); --puck-color-interactive-soft-hover: rgba(124, 140, 255, 0.16); --puck-color-interactive-subtle: rgba(124, 140, 255, 0.22);
+  --puck-color-interactive-neutral-hover: #222836; --puck-color-interactive-inverse-hover: #5b6be0; --puck-color-interactive-inverse-active: #4c5bd0;
+  --puck-color-focus-ring: #8b99ff; --puck-color-selection-bg: rgba(124, 140, 255, 0.14); --puck-color-selection-border: #8b99ff; --puck-color-line-placeholder: #8b99ff;
+  --puck-color-highlight: #f472b6; --puck-color-bg-disabled: #2a3140; --puck-color-text-disabled: #6b7383;
+}
 .editor-shell > * { flex: 1; min-height: 0; }
 html.editing .page-root { overflow: visible; flex: none; min-height: 100%; background-color: var(--page-bg, var(--bg)); color: var(--text); font: 14px/1.45 var(--font); }
 html.editing .part[data-height=screen] { height: 640px; }
-/* Puck's own panels keep their look; only the page in the middle uses the board's styles. */
-.editor-shell [class*="PuckFields"] .ed-row, .editor-shell [class*="PuckFields"] .ed-field { color: #1f2937; }
-.ed-row, .ed-check { background: #f8fafc; border-color: #e2e8f0; color: #1f2937; }
+/* The settings fields we add follow the same dark tokens as Puck's own. */
+.ed-row, .ed-check { background: var(--puck-color-surface-subtle); border-color: var(--puck-color-border); color: var(--puck-color-text); }
 .ed-row select, .ed-row input[type=text], .ed-field select, .ed-cond select, .ed-cond input[type=text] {
-  height: 32px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #111827; padding: 0 8px; font: inherit; font-size: 13px; min-width: 0;
+  height: 32px; border-radius: 6px; border: 1px solid var(--puck-color-border); background: var(--puck-color-surface-muted); color: var(--puck-color-text); padding: 0 8px; font: inherit; font-size: 13px; min-width: 0;
 }
 .ed-cond input[type=text] { flex: 1 1 120px; }
-.ed-row .btn, .ed-field .btn, .ed-library .ed-add, .ed-design { background: #fff; color: #1f2937; border-color: #cbd5e1; }
-.ed-label { color: #64748b; }
-.ed-sub, .ed-add span, .ed-design > span:last-child { color: #64748b; }
-.ed-chip { border-color: #cbd5e1; color: #1f2937; }
+.ed-row .btn, .ed-field .btn, .ed-library .ed-add, .ed-design { background: var(--puck-color-surface-subtle); color: var(--puck-color-text); border-color: var(--puck-color-border); }
+.ed-label { color: var(--puck-color-text-muted); }
+.ed-sub, .ed-add span, .ed-design > span:last-child { color: var(--puck-color-text-muted); }
+.ed-chip { border-color: var(--puck-color-border); color: var(--puck-color-text); }
 .ed-style-group { display: grid; gap: 6px; width: 100%; }
 .ed-style .ed-field { justify-content: space-between; width: 100%; }
 .ed-style .ed-field select { flex: 1; max-width: 60%; }
-.ed-rule { display: grid; gap: 4px; width: 100%; padding: 6px 0; border-top: 1px dashed #e2e8f0; }
+.ed-rule { display: grid; gap: 4px; width: 100%; padding: 6px 0; border-top: 1px dashed var(--puck-color-border); }
 .ed-library { grid-template-columns: 1fr; }
 .ed-designs { grid-template-columns: repeat(2, 1fr); }
-.ed-color code { font-size: 11px; color: #64748b; background: none; }
+.ed-color code { font-size: 11px; color: var(--puck-color-text-muted); background: none; }

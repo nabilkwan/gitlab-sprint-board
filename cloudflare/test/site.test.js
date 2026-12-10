@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fakeGitlab, startSite, issue, sleep } from './helpers.js';
+import * as Layout from '../../shared/layout.ts';
 
 const people = () => ({ alice: { id: 1, issues: [issue(1, 'Alice secret work', 'alice')] }, bob: { id: 2, issues: [issue(2, 'Bob secret work', 'bob')] } });
 async function setup(t, vars) {
@@ -23,7 +24,7 @@ test('sign-in', async (t) => {
     const b = site.browser();
     const page = await b.get('/');
     assert.match(page.data, /id="gate"/);
-    assert.doesNotMatch((await b.get('/index.html')).data, /id="board"/);
+    assert.doesNotMatch((await b.get('/index.html')).data, /id="app"/);
     assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
     assert.equal((await b.get('/api/board')).status, 401);
     assert.equal((await b.get('/api/board', { cookie: `board_session=${'a'.repeat(43)}.${'b'.repeat(43)}`, 'x-secret': 'a' })).status, 401);
@@ -48,7 +49,7 @@ test('sign-in', async (t) => {
     const r = await b.signIn('alice');
     assert.equal(r.location, '/');
     assert.match(r.cookies.join(), /HttpOnly; SameSite=Lax/);
-    assert.match((await b.get('/')).data, /id="board"/);
+    assert.match((await b.get('/')).data, /id="app"/);
     assert.equal(await b.title(), 'Alice secret work');
   });
 
@@ -145,9 +146,14 @@ test('saved data is encrypted', async (t) => {
   await a.signIn('alice');
   const card = (await a.get('/api/board')).data.cards[0];
   await a.post('/api/move', { cardId: card.id, column: 'review', auto: card.auto });
-  assert.equal((await a.post('/api/layout', { layout: { columns: [{ id: 'x1', title: 'Payments-column' }] } })).status, 200);
-  assert.equal((await a.get('/api/board')).data.layout.columns[0].title, 'Payments-column');
-  for (const file of ['/layout.js', '/editor.js']) assert.equal((await a.get(file)).status, 200, file);
+  const layout = Layout.defaultLayout();
+  Layout.walk(layout.page.content, (n) => { if (n.type === 'Column' && n.props.id === 'notStarted') n.props.title = 'Payments-column'; });
+  assert.equal((await a.post('/api/layout', { layout })).status, 200);
+  assert.equal(Layout.columnsOf((await a.get('/api/board')).data.layout)[0].title, 'Payments-column');
+  // The built page and its bundle are served after sign-in.
+  const script = (await a.get('/')).data.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+  assert.ok(script, 'built page links its script');
+  assert.equal((await a.get(script)).status, 200);
   await sleep(1000);
   site.stop();
   await sleep(500);

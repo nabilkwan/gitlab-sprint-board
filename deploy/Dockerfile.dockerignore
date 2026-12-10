@@ -3,3 +3,7 @@
 !package.json
 !package-lock.json
 !public
+!shared
+!web
+!tsconfig.json
+!vite.config.ts

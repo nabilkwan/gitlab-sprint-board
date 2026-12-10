@@ -14,7 +14,7 @@ test('a stranger sees the join page, no members and no board', async (t) => {
   assert.equal((await s.state()).members, undefined);
   assert.equal((await s.get('/api/board')).status, 401);
   assert.match((await s.get('/')).data, /Join/);
-  assert.doesNotMatch((await s.get('/index.html')).data, /id="board"/);
+  assert.doesNotMatch((await s.get('/index.html')).data, /id="app"/);
 });
 
 test('the first machine joins with the setup code, which works only once', async (t) => {

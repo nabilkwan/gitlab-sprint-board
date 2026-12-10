@@ -19,7 +19,7 @@ test('stolen cookies stop working within 10 minutes', async (t) => {
   h.tick(11 * MIN);
   assert.equal((await thief.raw('GET', '/api/board')).status, 401);
   assert.equal((await thief.prove()).status, 401);
-  assert.doesNotMatch((await thief.raw('GET', '/')).data, /id="board"/);
+  assert.doesNotMatch((await thief.raw('GET', '/')).data, /id="app"/);
   assert.equal((await thief.raw('GET', '/api/hub/state')).data.ends, undefined);
   // The real browser still holds the private key.
   assert.equal((await a.get('/api/board')).status, 200);

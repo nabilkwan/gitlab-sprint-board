@@ -24,7 +24,7 @@ test('only an active, expiring, read-only token is accepted', async (t) => {
   for (const bad of ['write', 'mixed', 'forever', 'unknown', '', 'x\ny']) assert.equal((await login(a, bad)).status, 400, bad);
   assert.equal((await login(a, 'good')).status, 200);
   assert.equal((await a.state()).stage, 'ready');
-  assert.match((await a.get('/')).data, /id="board"/);
+  assert.match((await a.get('/')).data, /id="app"/);
 });
 
 test('each person sees only their own board and changes', async (t) => {

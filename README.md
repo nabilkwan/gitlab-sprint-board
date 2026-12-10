@@ -28,7 +28,7 @@ It only **reads** GitLab. It never comments, approves, merges, changes labels or
 
 ## Requirements
 
-- **Node.js 20+** (developed on 22).
+- **Node.js 22.18+** (the server reads the shared page model in `shared/layout.ts` directly).
 - A **GitLab token** with the `read_api` scope, either:
   - in the `GITLAB_TOKEN` environment variable, or
   - from [glab](https://gitlab.com/gitlab-org/cli): `glab auth login --hostname gitlab.example.com` (the board runs `glab config get token`).
@@ -43,15 +43,17 @@ Tested against GitLab 19.6. The live channel uses GitLab's internal real-time in
 ```bash
 git clone https://github.com/nabilkwan/gitlab-sprint-board.git
 cd gitlab-sprint-board
-npm install                       # RxJS is the only dependency
+npm install                       # RxJS for the server; React, Puck and Vite for the page
 cp config.example.json config.json
 ```
 
 Edit `config.json`: at least `gitlabHost`, `me` (your GitLab username) and `reviewers` (see [Configuration](#configuration)). Then:
 
 ```bash
-node server.js   # prints "Sprint Board running at http://[::1]:4790"
+npm start        # builds the page, then prints "Sprint Board running at http://[::1]:4790"
 ```
+
+The page is a React app in `web/`. `npm start`, `npm run hub` and `npm test` build it into `public/` first; run `npm run build` yourself after changing anything in `web/` while the server keeps running.
 
 Open **http://[::1]:4790** (or http://localhost:4790).
 
@@ -84,7 +86,7 @@ systemctl --user enable --now sprint-board
 loginctl enable-linger "$USER"   # keep it running without an open login shell
 ```
 
-Logs: `journalctl --user -u sprint-board -f`. After editing `server.js` or `config.json`, restart the service; changes under `public/` only need a browser reload.
+Logs: `journalctl --user -u sprint-board -f`. After editing `server.js` or `config.json`, restart the service. After changing `web/`, run `npm run build` and reload the browser.
 
 On **WSL**, the board starts once WSL is running (open a WSL window after starting Windows). With WSL's default NAT networking, `::1` and `localhost` are forwarded to Windows. The default address avoids `127.0.0.1`, so that stays free for other local servers.
 
@@ -178,23 +180,21 @@ Every card gets one of these statuses. The default columns show one status each;
 - **In progress on the hub and Cloudflare:** the server can't see your laptop, so only branches pushed to GitLab count there. `localFolders` only works when the board runs on the machine with the clones.
 - **Manual moves:** dragging overrides the column until the computed status changes (e.g. an MR appears), then the card follows its columns again.
 
-### Build your own page (hub and Cloudflare)
+### Build your own page
 
-**My board → Edit board** turns the page into a builder, with a settings panel beside it. Changes show as you make them, and **Save** keeps them with your board, so they travel with Export and Import.
+**My board → Edit board** opens the page in an editor: the page itself in the middle, the parts you can add on the left, and the selected part's settings on the right. Changes show as you make them, **Save** keeps them with your board (so they travel with Export and Import), and **Close** with unsaved changes asks whether to save them, throw them away, or keep editing.
 
-- **Sections** sit on a 12-column grid. Drag a section by its bar to move it, and by its corner to resize it. Arrow keys move the selected section, Shift+arrows resize it, and Delete removes it. On phones, sections stack in page order and move with ↑ ↓ in the panel.
-- **Section types:** Board, Urgent, Counters, Notifications, Mentions, Review list (one column), Failing pipelines, Due soon, Notes (your own text, saved as you type), Links (http and https only), Heading (with a line under it and four sizes), Text (a fixed paragraph) and Spacer (empty room or a dividing line).
-- **Templates:** Board, Focus, Board with sidebar, Review day and Planner. Your columns, rules, notes and links stay.
-- **Each section's Style tab:** background (a color or none), text and accent colors, border, corners, padding, shadow, title shown or hidden and its size, text size and alignment. Anything not set follows the page's Look, and one section's style can be put on every section.
-- **Tracks:** what the board fetches. Work items assigned to you or created by you, MRs assigned to you or written by you (all on by default), MRs you are a reviewer on, and up to 5 labels you follow (anywhere, in one project or in one group; open items only, 20 of each per label).
-- **Columns:** each column shows the statuses you tick, and can add **Only if** conditions: label, project, title, severity, priority, your part (assigned, author, reviewer, approved it or not yet), pipeline or status. A card goes in the first column that fits it; columns with conditions are checked first. Tick no status to show any status. Cards that fit no column show in **Not in a column**, and urgent cards go to the Urgent row unless a column ticks Urgent.
-- **Rules:** highlight or hide cards that match a condition, wherever they are.
-- **Cards** chooses what each card shows. **Start from** replaces your columns with Sprint Board, Simple, Kanban or Reviewer (MRs waiting for your review, the ones you approved, and your own work).
-- **Tabs:** clicking a column's tab moves that column to the front for this visit. The saved order comes back on reload.
-- **Look:** start from a design (Midnight, Paper, Terminal, Candy or Ocean), then change the board's name, theme, accent color, font (standard, rounded, serif or monospace), text size, corners, page background (plain, glow, dots, grid or stripes, in any color), page width, space between sections, space inside cards, and whether the counters and the search bar show at the top. Fonts are the ones already on your device, and nothing loads from other sites.
-- **Leaving with unsaved changes** asks whether to save them, throw them away, or keep editing.
+Everything on the page is a part you can move, remove, restyle or add again, including the top bar and its buttons:
 
-The server checks every saved layout (`public/layout.js`) and drops anything it doesn't know.
+- **Layout:** Group (side by side, stacked, or a grid, with spacing and alignment), Top bar (stays at the top when scrolling, if you want) and Filter bar. Groups hold other parts, so you can build rows, sidebars and grids.
+- **Top bar parts:** the board's name and logo, the counters, and the Notifications, Mentions, Backlog, Review list, Track, My board and Sync buttons, each with or without its label. The My board button can be moved but not removed, so the editor is always one click away.
+- **Filters:** search, severity, sort, and the Done and Hidden switches.
+- **Board:** its columns are parts too: drag them to reorder, add one from the list, or start from a column set (Sprint Board, Simple, Kanban, or Reviewer: MRs waiting for your review, the ones you approved, and your own work). Each column shows the statuses you tick and can add **Only if** conditions: label, project, title, severity, priority, your part (assigned, author, reviewer, approved it or not yet), pipeline or status. A card goes in the first column that fits it; columns with conditions are checked first. Tick no status to show any status. Cards that fit no column show in **Not in a column**, and urgent cards go to the Urgent row unless a column ticks Urgent. The board also holds what it **tracks** (work items assigned to you or created by you and MRs assigned to you or written by you, all on by default; MRs you review; up to 5 labels you follow, anywhere, in one project or in one group), **rules** that highlight or hide matching cards, which **card details** show, and whether the column tabs show. Clicking a tab moves that column to the front for this visit.
+- **Sections:** Urgent row, Counters, Notifications, Mentions, Review list (one column), Failing pipelines, Due soon, Notes (your own text, saved as you type), Links (http and https only), Heading, Text and Spacer.
+- **Each part's Design:** width (in a row) and height, border, corners, shadow, space inside, title shown or hidden and its size, text size, alignment, background, text and accent colors, and whether it shows on every screen, wide screens only, or phones only.
+- **The page:** start from a ready-made page (Board, Focus, Board with sidebar, Review day or Planner; the board keeps its columns, tracking and rules) or a design (Midnight, Paper, Terminal, Candy or Ocean), then change the theme, accent color, font (standard, rounded, serif or monospace), text size, corners, page background (plain, glow, dots, grid or stripes, in any color), page width, space between parts and space inside cards. Fonts are the ones already on your device, and nothing loads from other sites.
+
+The editor is [Puck](https://puckeditor.com). The server checks every saved page (`shared/layout.ts`) and drops anything it doesn't know.
 
 ### Grouping work items and MRs (by links, never by title)
 
@@ -339,7 +339,10 @@ hub.js               multi-user server (members.js: machines, worlds.js: sign-in
 deploy/              AWS and Docker files for the public board
 live.js              GitLab live channel (ActionCable + GraphQL subscriptions, RxJS)
 config.example.json  settings template; your config.json is git-ignored
-public/              the page: index.html, app.js, styles.css, favicon.svg
+web/                 the page's source: React and TypeScript, with the Puck editor (built by Vite)
+shared/layout.ts     the page model: every part, its settings, the checks on a saved page, and where cards go
+public/              what is served: the built page (index.html, assets/), styles.css, favicon.svg, and the
+                     sign-in pages and their scripts (gate.html, cloud.html, hub.js, cloud.js)
 data/state.json      your moves, splits, tracked/hidden items, read and seen times (git-ignored)
 ```
 

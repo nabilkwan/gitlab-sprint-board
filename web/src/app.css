@@ -1,0 +1,140 @@
+/* How the parts of the page sit together. Colors, cards, columns, dialogs and the side panel are in
+   public/styles.css, which the sign-in pages share. */
+
+#app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.page-root {
+  flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--page-gap, 14px);
+  background-color: var(--page-bg, transparent);
+}
+html[data-gap=tight] { --page-gap: 8px; }
+html[data-gap=loose] { --page-gap: 24px; }
+html[data-width=wide] .page-root > :not(.topbar):not(.filterbar) { width: 100%; max-width: 1440px; margin-inline: auto; }
+html[data-width=narrow] .page-root > :not(.topbar):not(.filterbar) { width: 100%; max-width: 1080px; margin-inline: auto; }
+html[data-page-bg=glow] .page-root { background-image: radial-gradient(900px 500px at 0% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%), radial-gradient(700px 500px at 100% 100%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%); }
+html[data-page-bg=dots] .page-root { background-image: radial-gradient(circle, var(--line-2) 1.2px, transparent 1.6px); background-size: 18px 18px; }
+html[data-page-bg=grid] .page-root { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 28px 28px; }
+html[data-page-bg=stripes] .page-root { background-image: repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in srgb, var(--accent) 6%, transparent) 14px 28px); }
+.page-root > .part:not(.topbar):not(.filterbar):last-child { margin-bottom: 16px; }
+
+/* ---------- every part ---------- */
+.part { position: relative; min-width: 0; --sec-r: var(--r-blk, 12px); }
+.part[data-padding=none] { --pad: 0px; }
+.part[data-padding=tight] { --pad: 8px; }
+.part[data-padding=normal] { --pad: 16px 20px; }
+.part[data-padding=roomy] { --pad: 28px 32px; }
+.grp[data-padding], .topbar[data-padding], .filterbar[data-padding] { padding: var(--pad); }
+.grp, .top-btn, .search-part, .brand, .stats { color: var(--sec-text, inherit); }
+.grp[style*="--sec-bg"], .topbar[style*="--sec-bg"], .filterbar[style*="--sec-bg"] { background: var(--sec-bg); }
+.grp[data-bg=none], .topbar[data-bg=none], .filterbar[data-bg=none] { background: transparent; backdrop-filter: none; }
+.grp { border-radius: var(--sec-r); }
+.grp[data-corners=square] { --sec-r: 0px; }
+.grp[data-corners=round] { --sec-r: 24px; }
+.grp[data-border=strong], .topbar[data-border=strong], .filterbar[data-border=strong] { border: 2px solid var(--accent); }
+.topbar[data-border=none], .filterbar[data-border=none] { border-bottom-color: transparent; }
+.grp[data-shadow=soft], .topbar[data-shadow=soft], .filterbar[data-shadow=soft] { box-shadow: 0 8px 24px rgba(0, 0, 0, .22); }
+.grp[data-shadow=strong], .topbar[data-shadow=strong], .filterbar[data-shadow=strong] { box-shadow: 0 20px 50px rgba(0, 0, 0, .45); }
+.part[data-text-size=small] { zoom: .9; }
+.part[data-text-size=large] { zoom: 1.15; }
+html[data-text-size=small] .page-root { zoom: .9; }
+html[data-text-size=large] .page-root { zoom: 1.12; }
+.part[data-align=center] { text-align: center; }
+.part[data-align=right] { text-align: right; }
+
+/* Width counts inside a row; height turns a part into a box whose content scrolls. */
+.grp-row > .part { flex: 0 1 auto; }
+.grp-row > [data-width=fill], .grp-row > .blk-board:not([data-width]) { flex: 1 1 0; }
+.grp-row > [data-width=quarter] { flex: 0 1 25%; }
+.grp-row > [data-width=third] { flex: 0 1 33.333%; }
+.grp-row > [data-width=half] { flex: 0 1 50%; }
+.grp-row > [data-width=twoThirds] { flex: 0 1 66.666%; }
+.grp-row > [data-width=threeQuarters] { flex: 0 1 75%; }
+.grp-row > [data-width=full] { flex: 0 0 100%; }
+.grp-column > [data-width=quarter] { width: 25%; } .grp-column > [data-width=third] { width: 33.333%; } .grp-column > [data-width=half] { width: 50%; }
+.grp-column > [data-width=twoThirds] { width: 66.666%; } .grp-column > [data-width=threeQuarters] { width: 75%; }
+.grp-grid > [data-width=full] { grid-column: 1 / -1; }
+.part[data-height=short] { height: 220px; }
+.part[data-height=medium] { height: 380px; }
+.part[data-height=tall] { height: 560px; }
+.part[data-height=screen] { height: calc(100dvh - var(--chrome-h, 140px)); min-height: 360px; }
+.blk[data-height] { display: flex; flex-direction: column; }
+@media (max-width: 760px) { .part[data-show=wide] { display: none !important; } }
+@media (min-width: 761px) { .part[data-show=phone] { display: none !important; } }
+
+/* ---------- groups ---------- */
+.grp-items { display: flex; gap: var(--grp-gap, var(--page-gap, 14px)); align-items: var(--grp-align, stretch); justify-content: var(--grp-justify, flex-start); min-width: 0; height: 100%; }
+.grp-column { flex-direction: column; }
+.grp-row { flex-direction: row; }
+.grp-wrap { flex-wrap: wrap; }
+.grp-grid { display: grid; grid-template-columns: repeat(var(--grp-cols, 2), minmax(0, 1fr)); align-items: var(--grp-align, stretch); }
+.topbar .grp-items, .filterbar .grp-items { flex-wrap: wrap; }
+.grp-column > .blk { min-height: 0; }
+.grp-row > .grp, .grp-row > .blk { min-width: 0; }
+
+/* ---------- top bar and filter bar ---------- */
+.topbar.is-sticky { position: sticky; top: 0; }
+.hdr-items { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.hdr-items > .grp { flex: 0 1 auto; }
+.hdr-items > .grp:last-child:not(:first-child) { margin-left: auto; }
+.filter-items { display: flex; align-items: center; gap: 10px; flex: 1; flex-wrap: wrap; min-width: 0; }
+.search-part { flex: 1 1 340px; max-width: 380px; min-width: 150px; }
+.search-part .search { max-width: none; }
+.stats { margin-left: 0; }
+button.stat { font: inherit; font-size: 12px; }
+.top-btn .btn .badge { margin-left: 2px; }
+.hdr-more { display: none; }
+.sync-btn.btn-warn { border-color: var(--warn); }
+.mono-ref { font: 600 12px var(--mono); }
+.notif-btn.ring svg { animation: ring .8s ease 2; transform-origin: 50% 10%; }
+.spacer-small { min-height: 12px; } .spacer-medium { min-height: 28px; } .spacer-large { min-height: 60px; }
+.blk-heading .blk-body, .blk-spacer .blk-body, .blk-text .blk-body { overflow: visible; }
+
+/* ---------- the board inside the page ---------- */
+.blk-board { min-height: 280px; }
+.blk-board > .blk-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.blk-board:not([data-height]) .column-body { max-height: 70dvh; }
+.lanes.lanes-edit { min-height: 140px; overflow-x: auto; }
+.blk-board > .blk-body { min-width: 0; overflow: hidden; }
+.drawer { top: 0; z-index: 30; }
+/* The top bar can be anywhere on the page, so the side panel and its shade cover the whole window. */
+.scrim { z-index: 29; }
+
+/* ---------- phones: the top bar's buttons and the filters fold away ---------- */
+@media (max-width: 760px) {
+  .hdr-more { display: inline-flex; padding: 0 11px; margin-left: auto; }
+  .topbar:not(.open) .fold { display: none; }
+  .topbar.open .hdr-items { position: absolute; top: 100%; left: 0; right: 0; z-index: 31; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line-2); box-shadow: 0 24px 60px rgba(0, 0, 0, .55); }
+  .topbar.open .hdr-items .grp-items { flex-direction: column; align-items: stretch; width: 100%; }
+  .topbar.open .top-btn .btn { width: 100%; height: 44px; justify-content: flex-start; }
+  .filterbar:not(.open) .fold { display: none; }
+  .filterbar .filters-btn { display: inline-flex; }
+  .search-part { max-width: none; }
+  .grp-row { flex-direction: column; }
+  .topbar .grp-row, .filterbar .grp-row { flex-direction: row; }
+  .grp-row > [data-width] { flex: 1 1 auto; width: 100%; }
+  .grp-grid { grid-template-columns: 1fr; }
+  .part[data-height=screen] { height: 72dvh; }
+}
+
+/* ---------- the editor ---------- */
+.editor-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; color: initial; }
+.editor-shell > * { flex: 1; min-height: 0; }
+html.editing .page-root { overflow: visible; flex: none; min-height: 100%; background-color: var(--page-bg, var(--bg)); color: var(--text); font: 14px/1.45 var(--font); }
+html.editing .part[data-height=screen] { height: 640px; }
+/* Puck's own panels keep their look; only the page in the middle uses the board's styles. */
+.editor-shell [class*="PuckFields"] .ed-row, .editor-shell [class*="PuckFields"] .ed-field { color: #1f2937; }
+.ed-row, .ed-check { background: #f8fafc; border-color: #e2e8f0; color: #1f2937; }
+.ed-row select, .ed-row input[type=text], .ed-field select, .ed-cond select, .ed-cond input[type=text] {
+  height: 32px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #111827; padding: 0 8px; font: inherit; font-size: 13px; min-width: 0;
+}
+.ed-cond input[type=text] { flex: 1 1 120px; }
+.ed-row .btn, .ed-field .btn, .ed-library .ed-add, .ed-design { background: #fff; color: #1f2937; border-color: #cbd5e1; }
+.ed-label { color: #64748b; }
+.ed-sub, .ed-add span, .ed-design > span:last-child { color: #64748b; }
+.ed-chip { border-color: #cbd5e1; color: #1f2937; }
+.ed-style-group { display: grid; gap: 6px; width: 100%; }
+.ed-style .ed-field { justify-content: space-between; width: 100%; }
+.ed-style .ed-field select { flex: 1; max-width: 60%; }
+.ed-rule { display: grid; gap: 4px; width: 100%; padding: 6px 0; border-top: 1px dashed #e2e8f0; }
+.ed-library { grid-template-columns: 1fr; }
+.ed-designs { grid-template-columns: repeat(2, 1fr); }
+.ed-color code { font-size: 11px; color: #64748b; background: none; }

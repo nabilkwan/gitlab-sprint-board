@@ -1,5 +1,5 @@
 'use strict';
-// Cloudflare version: the sign-in page, and on the board the sync status and the My board panel.
+// Cloudflare version: the sign-in page, and on the board who is signed in and whether syncing works.
 (() => {
   const gate = document.querySelector('#gate');
   function el(tag, props = {}, ...children) {
@@ -27,50 +27,28 @@
     return;
   }
 
-  // ---------- sync status instead of the Sync button ----------
-  // app.js keeps writing to #syncLabel, so move that label out of the button and hide the button.
-  const button = document.querySelector('#refreshBtn');
-  const warning = el('span', { className: 'sync-warning', hidden: true, textContent: "Can't reach GitLab, retrying" });
-  button.before(el('span', { className: 'sync-status', role: 'status' }, document.querySelector('#syncLabel'), warning));
-  button.hidden = true;
+  // ---------- the board page ----------
+  // The page draws its own My board dialog and sync status; this script tells it who is signed in, when the
+  // visit ends and whether the site can reach GitLab. window.boardHost is read by web/src/host.ts.
+  const host = window.boardHost = { kind: 'cloud', mode: 'public', panel: null, note: '', syncOk: true, act: async (path, body) => {
+    try { await api(path, body || {}); location.reload(); } catch (e) { window.ask?.({ title: 'Something went wrong', text: e.message }); }
+  } };
+  const emit = () => window.dispatchEvent(new Event('boardhost'));
+  // The site syncs on its own; coming back to the tab asks for fresh cards at most every 10 seconds.
   let lastAsked = Date.now();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || Date.now() - lastAsked < 10000) return;
     lastAsked = Date.now();
-    button.click();
+    window.dispatchEvent(new Event('board:sync'));
   });
-
-  // ---------- My board ----------
-  const note = el('p');
-  const importFile = el('input', { type: 'file', accept: '.json', hidden: true, onchange: async () => {
-    const file = importFile.files[0];
-    importFile.value = '';
-    if (!file || !(await sure('Replace your board?', 'Your current board is replaced with the one in this file.', 'Replace', 'danger'))) return;
-    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { ask({ title: "Couldn't import", text: e instanceof SyntaxError ? "That isn't a Sprint Board file." : e.message }); }
-  } });
-  const action = (text, onclick) => el('button', { className: 'btn', type: 'button', onclick }, text);
-  const dialog = el('dialog', { className: 'dialog' },
-    el('h3', {}, 'My board'), note,
-    el('div', { className: 'dialog-actions hub-actions' }, importFile,
-      action('Edit board', () => { dialog.close(); boardEditor.open(); }),
-      action('Export board', () => { location.href = '/api/hub/world'; }),
-      action('Import board', () => importFile.click()),
-      action('Sign out', async () => {
-        if (!(await sure('Sign out?', 'Your board here is deleted. Export it first if you want to keep it.', 'Sign out', 'danger'))) return;
-        try { await api('logout', {}); location.reload(); } catch (e) { ask({ title: 'Something went wrong', text: e.message }); }
-      }),
-      action('Close', () => dialog.close())));
-  document.body.append(dialog);
-  const open = action('My board', () => dialog.showModal());
-  open.id = 'worldBtn';
-  document.querySelector('#refreshBtn').before(open);
 
   async function check() {
     let s;
     try { s = await api('state'); } catch { return; }
     if (s.stage !== 'ready') { location.reload(); return; }
-    warning.hidden = s.syncOk;
-    note.textContent = `Signed in as @${s.username}. Your board and GitLab access are wiped from this site at ${new Date(s.ends).toLocaleString()}. Export your board to keep it.`;
+    host.syncOk = s.syncOk;
+    host.note = `Signed in as @${s.username}. Your board and GitLab access are wiped from this site at ${new Date(s.ends).toLocaleString()}. Export your board to keep it.`;
+    emit();
   }
   setInterval(check, 30000);
   check();

@@ -1,5 +1,5 @@
 'use strict';
-// Hub pages: joining and signing in (gate.html), and the Machines panel on the board.
+// Hub pages: joining and signing in (gate.html), and on the board the machines list and session checks.
 (() => {
   const gate = document.querySelector('#gate');
   const ACTIONS = { setup: 'joined with the setup code', approved: 'approved by', joined: 'joined, let in by', rejected: 'turned away by', suspended: 'suspended by', restored: 'restored by', removed: 'removed by', left: 'left' };
@@ -141,36 +141,11 @@
   };
 
   // ---------- Machines panel ----------
+  // The board page draws its own My board dialog; this script gives it the machines list and the actions
+  // that need this browser's key. window.boardHost is read by web/src/host.ts.
   const machinesBox = el('div', { className: 'machines' });
-  let dialog = null;
-  let badge = null;
-  let mode = null;
-  const importFile = el('input', { type: 'file', accept: '.json', hidden: true, onchange: async () => {
-    const file = importFile.files[0];
-    importFile.value = '';
-    if (!file || !(await sure('Replace your board?', 'Your current board is replaced with the one in this file.', 'Replace', 'danger'))) return;
-    try { await api('world', JSON.parse(await file.text())); location.reload(); } catch (e) { ask({ title: "Couldn't import", text: e instanceof SyntaxError ? "That isn't a Sprint Board file." : e.message }); }
-  } });
-  const worldButtons = () => [
-    importFile,
-    el('button', { className: 'btn', type: 'button', onclick: () => { location.href = '/api/hub/world'; } }, 'Export board'),
-    el('button', { className: 'btn', type: 'button', onclick: () => importFile.click() }, 'Import board'),
-  ];
-  function buildPanel() {
-    const isPublic = mode === 'public';
-    dialog = el('dialog', { className: 'dialog dialog-wide' },
-      el('div', { className: 'list-head' }, el('h3', {}, isPublic ? 'My board' : 'Machines')),
-      machinesBox,
-      el('div', { className: 'dialog-actions hub-actions' },
-        el('button', { className: 'btn', type: 'button', onclick: () => { dialog.close(); boardEditor.open(); } }, 'Edit board'),
-        ...worldButtons(),
-        el('button', { className: 'btn', type: 'button', onclick: async () => { if (!isPublic || await sure('Sign out?', 'Your board here is deleted. Export it first if you want to keep it.', 'Sign out', 'danger')) act('logout', {}); } }, 'Sign out'),
-        isPublic ? null : el('button', { className: 'btn', type: 'button', onclick: async () => { if (await sure('Leave?', 'This machine will need to be let in again.', 'Leave', 'danger')) act('leave', {}); } }, 'Leave'),
-        el('button', { className: 'btn', type: 'button', onclick: () => dialog.close() }, 'Close')));
-    badge = el('span', { className: 'badge', hidden: true });
-    document.body.append(dialog);
-    document.querySelector('#refreshBtn').before(el('button', { className: 'btn', type: 'button', id: 'machinesBtn', onclick: () => dialog.showModal() }, isPublic ? 'My board' : 'Machines ', badge));
-  }
+  const host = gate ? null : (window.boardHost = { kind: 'hub', mode: null, panel: null, note: '', badge: 0, act });
+  const emit = () => window.dispatchEvent(new Event('boardhost'));
 
   function renderMachines(s) {
     const typed = new Map([...machinesBox.querySelectorAll('input')].map((i) => [i.dataset.id, i.value]));
@@ -224,13 +199,10 @@
     const ids = s.pending.map((p) => p.id);
     const fresh = known ? s.pending.filter((p) => !known.has(p.id)) : s.pending;
     known = new Set(ids);
-    if (badge) { badge.hidden = !ids.length; badge.textContent = ids.length; }
-    if (!fresh.length || !dialog) return;
-    const text = `${fresh.map((p) => p.name).join(', ')} wants to join. Open Machines to accept or reject.`;
-    const toast = document.querySelector('#toast');
-    toast.textContent = text;
-    toast.classList.add('show');
-    setTimeout(() => toast.classList.remove('show'), 8000);
+    if (host && host.badge !== ids.length) { host.badge = ids.length; emit(); }
+    if (!fresh.length || !host) return;
+    const text = `${fresh.map((p) => p.name).join(', ')} wants to join. Open My board to accept or reject.`;
+    window.toast?.(text, false, 8000);
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('Sprint Board', { body: text });
   }
   async function tick() {
@@ -242,8 +214,11 @@
     }
     if (gate ? s.stage === 'ready' : s.stage !== 'ready') { location.reload(); return; }
     if (gate && s.stage !== stage) { stage = s.stage; gate.replaceChildren(...screens[stage](s)); }
-    if (!gate && !dialog) { mode = s.mode; buildPanel(); }
-    if (s.ends && !gate) machinesBox.replaceChildren(el('p', {}, `Your token and this board are wiped from the server at ${new Date(s.ends).toLocaleString()}.`), el('p', { className: 'muted' }, 'Export your board to carry it into your next visit. Revoke the token in GitLab when you are done.'));
+    if (host && host.mode !== s.mode) { host.mode = s.mode; host.panel = s.mode === 'public' ? null : machinesBox; emit(); }
+    if (host && s.ends) {
+      const note = `Your token and this board are wiped from the server at ${new Date(s.ends).toLocaleString()}. Export your board to carry it into your next visit, and revoke the token in GitLab when you are done.`;
+      if (host.note !== note) { host.note = note; emit(); }
+    }
     if (!s.members) return;
     checkLog(s.log);
     const now = JSON.stringify([s.members, s.pending, s.needed, s.log.at(-1)?.hash, logProblem]);

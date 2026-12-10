@@ -1,0 +1,202 @@
+// The editor's own settings fields, for the props Puck has no field for: statuses, conditions, rules,
+// what the board tracks, card details, links, colors and each part's design.
+import type { ReactNode } from 'react';
+import * as L from '../../../shared/layout.ts';
+import { columnMeta } from '../store.ts';
+import { cx } from '../lib/util.tsx';
+
+type FieldProps<T> = { value: T; onChange: (v: T) => void; readOnly?: boolean; field?: { label?: string } };
+
+// "twoThirds" → "Two thirds"
+export const words = (s: string) => {
+  const t = s.replace(/([A-Z])/g, ' $1').toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const Label = ({ children }: { children: ReactNode }) => <div className="ed-label">{children}</div>;
+
+export function ColorInput({ value, onChange, fallback }: { value: string | undefined | null; onChange: (v: string) => void; fallback: string }) {
+  return <input type="color" value={value || fallback} onChange={(e) => onChange(e.target.value)} />;
+}
+
+export const ColorField = (fallback: string) => ({ value, onChange, field }: FieldProps<string>) => (
+  <label className="ed-field ed-color"><ColorInput value={value} onChange={onChange} fallback={fallback} /><span className="ed-color-name">{field?.label || 'Color'}</span><code>{value || fallback}</code></label>
+);
+
+export function StatusesField({ value = [], onChange }: FieldProps<L.Status[]>) {
+  const toggle = (st: L.Status, on: boolean) => onChange(L.STATUSES.filter((x) => (x === st ? on : value.includes(x))));
+  return (
+    <div className="ed-row">
+      <div className="ed-label">Statuses it shows</div>
+      <div className="ed-chips">{L.STATUSES.map((st) => (
+        <label key={st} className="ed-chip"><input type="checkbox" checked={value.includes(st)} onChange={(e) => toggle(st, e.target.checked)} />{L.META[st].title}</label>
+      ))}</div>
+      <div className="ed-sub">{value.length ? '' : 'None ticked: every status except Urgent.'}</div>
+    </div>
+  );
+}
+
+function ConditionEditor({ c, onChange, onRemove }: { c: L.Condition; onChange: (c: L.Condition) => void; onRemove: () => void }) {
+  const ops = L.FIELDS[c.field];
+  const values = L.VALUES[c.field];
+  const setField = (field: L.Field) => onChange({ field, op: L.FIELDS[field][0], value: L.VALUES[field]?.[0] || '' });
+  const valueName = (v: string) => (c.field === 'status' ? L.META[v as L.Status].title : L.VALUE_NAMES[c.field]?.[v] || v);
+  return (
+    <div className="ed-cond">
+      <select value={c.field} onChange={(e) => setField(e.target.value as L.Field)} aria-label="What to check">
+        {Object.keys(L.FIELDS).map((f) => <option key={f} value={f}>{words(f)}</option>)}
+      </select>
+      {ops.length > 1 && <select value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value })} aria-label="How">{ops.map((o) => <option key={o} value={o}>{o === 'atLeast' ? 'is at least' : o}</option>)}</select>}
+      {values
+        ? <select value={c.value} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value">{values.map((v) => <option key={v} value={v}>{valueName(v)}</option>)}</select>
+        : <input type="text" value={c.value} maxLength={80} placeholder={c.field === 'label' ? 'e.g. Type::Bug' : ''} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value" />}
+      <button type="button" className="btn btn-sm btn-ghost" title="Remove" onClick={onRemove}>✕</button>
+    </div>
+  );
+}
+const newCondition = (): L.Condition => ({ field: 'label', op: 'is', value: '' });
+const replace = <T,>(list: T[], i: number, v: T) => list.map((x, j) => (j === i ? v : x));
+
+export function ConditionsField({ value = [], onChange }: FieldProps<L.Condition[]>) {
+  return (
+    <div className="ed-row">
+      <div className="ed-label">Only if</div>
+      {value.map((c, i) => <ConditionEditor key={i} c={c} onChange={(v) => onChange(replace(value, i, v))} onRemove={() => onChange(value.filter((_, j) => j !== i))} />)}
+      <div className="ed-sub">{value.length ? 'A card shows here only when all of these are true.' : 'No conditions: every card with these statuses.'}</div>
+      {value.length < 8 && <button type="button" className="btn btn-sm ed-cond-add" onClick={() => onChange([...value, newCondition()])}>+ Add condition</button>}
+    </div>
+  );
+}
+
+export function RulesField({ value = [], onChange }: FieldProps<L.Rule[]>) {
+  return (
+    <div className="ed-row">
+      <div className="ed-label">Highlight and hide</div>
+      {value.map((r, i) => (
+        <div key={i} className="ed-rule">
+          <div className="ed-cond">
+            <select value={r.action} onChange={(e) => onChange(replace(value, i, { ...r, action: e.target.value as 'highlight' | 'hide' }))} aria-label="Action">
+              <option value="highlight">Highlight</option><option value="hide">Hide</option>
+            </select>
+            {r.action === 'highlight' && <ColorInput value={r.color} fallback="#f5b454" onChange={(color) => onChange(replace(value, i, { ...r, color }))} />}
+            <span>cards where</span>
+          </div>
+          <ConditionEditor c={r} onChange={(c) => onChange(replace(value, i, { ...r, ...c }))} onRemove={() => onChange(value.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      {!value.length && <div className="ed-sub">For example, highlight cards with the label Type::Bug, or hide ones from a project.</div>}
+      {value.length < 30 && <button type="button" className="btn btn-sm ed-cond-add" onClick={() => onChange([...value, { ...newCondition(), action: 'highlight', color: '#f5b454' }])}>+ Add rule</button>}
+    </div>
+  );
+}
+
+const SOURCE_NAMES: Record<string, string> = {
+  assigned: 'Work items assigned to you', createdIssues: 'Work items you created', assignedMRs: 'MRs assigned to you',
+  wroteMRs: 'MRs you wrote', reviewing: 'MRs you review',
+};
+export function SourcesField({ value, onChange }: FieldProps<L.Sources>) {
+  const v = value || ({ labels: [] } as unknown as L.Sources);
+  const labels = v.labels || [];
+  const setLabel = (i: number, patch: Partial<L.LabelSource>) => onChange({ ...v, labels: replace(labels, i, { ...labels[i], ...patch }) });
+  return (
+    <div className="ed-row">
+      <div className="ed-label">What the board tracks</div>
+      {L.SOURCES.map((k) => <label key={k} className="ed-check"><input type="checkbox" checked={!!v[k]} onChange={(e) => onChange({ ...v, [k]: e.target.checked })} />{SOURCE_NAMES[k]}</label>)}
+      <div className="ed-label">Labels you follow</div>
+      {labels.map((l, i) => (
+        <div key={i} className="ed-cond">
+          <input type="text" value={l.label} placeholder="Label, e.g. Team::Payments" maxLength={100} onChange={(e) => setLabel(i, { label: e.target.value })} aria-label="Label" />
+          <select value={l.kind} onChange={(e) => setLabel(i, { kind: e.target.value as L.LabelSource['kind'] })} aria-label="On">
+            <option value="both">Work items and MRs</option><option value="issues">Work items</option><option value="mrs">MRs</option>
+          </select>
+          <select value={l.scope} onChange={(e) => setLabel(i, { scope: e.target.value as L.LabelSource['scope'] })} aria-label="Where">
+            <option value="anywhere">Anywhere</option><option value="project">In a project</option><option value="group">In a group</option>
+          </select>
+          {l.scope !== 'anywhere' && <input type="text" value={l.path} placeholder="group/project" maxLength={200} onChange={(e) => setLabel(i, { path: e.target.value })} aria-label="Path" />}
+          <button type="button" className="btn btn-sm btn-ghost" title="Remove" onClick={() => onChange({ ...v, labels: labels.filter((_, j) => j !== i) })}>✕</button>
+        </div>
+      ))}
+      {labels.length < 5 && <button type="button" className="btn btn-sm ed-cond-add" onClick={() => onChange({ ...v, labels: [...labels, { label: '', scope: 'anywhere', path: '', kind: 'both' }] })}>+ Follow a label</button>}
+    </div>
+  );
+}
+
+const PART_NAMES: Record<string, string> = { project: 'Work item and project', priority: 'Severity and priority', mrs: 'Merge requests', lastComment: 'Latest comment', reason: 'Why it is in its column', time: 'Last updated' };
+export function CardPartsField({ value, onChange }: FieldProps<L.CardParts>) {
+  const v = value || ({} as L.CardParts);
+  return (
+    <div className="ed-row">
+      <div className="ed-label">Card details</div>
+      {L.CARD_PARTS.map((k) => <label key={k} className="ed-check"><input type="checkbox" checked={v[k] !== false} onChange={(e) => onChange({ ...v, [k]: e.target.checked })} />{PART_NAMES[k]}</label>)}
+    </div>
+  );
+}
+
+export function LinksField({ value = [], onChange }: FieldProps<{ title: string; url: string }[]>) {
+  return (
+    <div className="ed-row">
+      <div className="ed-label">Links</div>
+      {value.map((l, i) => (
+        <div key={i} className="ed-cond">
+          <input type="text" value={l.title} placeholder="Name" maxLength={60} onChange={(e) => onChange(replace(value, i, { ...l, title: e.target.value }))} aria-label="Name" />
+          <input type="text" value={l.url} placeholder="https://…" maxLength={500} onChange={(e) => onChange(replace(value, i, { ...l, url: e.target.value }))} aria-label="Address" />
+          <button type="button" className="btn btn-sm btn-ghost" title="Remove" onClick={() => onChange(value.filter((_, j) => j !== i))}>✕</button>
+        </div>
+      ))}
+      <div className="ed-sub">Only http and https addresses are kept.</div>
+      {value.length < 30 && <button type="button" className="btn btn-sm ed-cond-add" onClick={() => onChange([...value, { title: '', url: '' }])}>+ Add link</button>}
+    </div>
+  );
+}
+
+export function ColumnRefField({ value, onChange }: FieldProps<string>) {
+  const meta = columnMeta();
+  const ids = Object.keys(meta).filter((k) => k !== 'tray');
+  return (
+    <label className="ed-field"><span className="ed-color-name">Column</span>
+      <select value={ids.includes(value) ? value : ids[0]} onChange={(e) => onChange(e.target.value)}>{ids.map((k) => <option key={k} value={k}>{meta[k].title}</option>)}</select>
+    </label>
+  );
+}
+
+// ---------- a part's own design ----------
+
+const STYLE_GROUPS: [string, (keyof typeof L.STYLE)[]][] = [
+  ['Size', ['width', 'height']],
+  ['Frame', ['border', 'corners', 'shadow', 'padding']],
+  ['Text', ['title', 'titleSize', 'textSize', 'align']],
+  ['Show on', ['show']],
+];
+const STYLE_NAMES: Record<string, string> = { title: 'Title', titleSize: 'Title size', textSize: 'Text size', show: 'Screens', padding: 'Space inside' };
+const DEFAULT_NAMES: Record<string, string> = { title: 'Shown', show: 'Every screen', width: 'Automatic', height: 'Automatic', border: 'Normal', corners: 'Page default', shadow: 'Normal', padding: 'Normal', titleSize: 'Normal', textSize: 'Normal', align: 'Left' };
+const VALUE_NAMES: Record<string, string> = { wide: 'Wide screens only', phone: 'Phones only', screen: 'Fill the screen', fill: 'Fill the space', hidden: 'Hidden' };
+
+export function StyleField({ value, onChange }: FieldProps<L.Style>) {
+  const v = value || {};
+  const put = (k: string, x: string) => { const next: Record<string, string> = { ...v }; if (x) next[k] = x; else delete next[k]; onChange(next as L.Style); };
+  return (
+    <div className="ed-row ed-style">
+      {STYLE_GROUPS.map(([group, keys]) => (
+        <div key={group} className="ed-style-group">
+          <Label>{group}</Label>
+          {keys.map((k) => (
+            <label key={k} className="ed-field"><span className="ed-color-name">{STYLE_NAMES[k] || words(k)}</span>
+              <select value={(v[k] as string) || ''} onChange={(e) => put(k, e.target.value)}>
+                <option value="">{DEFAULT_NAMES[k] || 'Default'}</option>
+                {(L.STYLE[k] as readonly string[]).map((x) => <option key={x} value={x}>{VALUE_NAMES[x] || words(x)}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      ))}
+      <Label>Colors</Label>
+      {L.STYLE_COLORS.map((k) => (
+        <div key={k} className={cx('ed-field ed-color')}>
+          <ColorInput value={v[k] === 'none' ? null : v[k]} fallback={k === 'accent' ? L.DEFAULT_ACCENT : k === 'text' ? '#e6e9f0' : '#0f131b'} onChange={(x) => put(k, x)} />
+          <span className="ed-color-name">{words(k)}</span>
+          {k === 'background' && <button type="button" className={cx('btn btn-sm btn-ghost', v.background === 'none' && 'active')} onClick={() => put('background', 'none')}>None</button>}
+          {v[k] && <button type="button" className="btn btn-sm btn-ghost" onClick={() => put(k, '')}>Reset</button>}
+        </div>
+      ))}
+    </div>
+  );
+}

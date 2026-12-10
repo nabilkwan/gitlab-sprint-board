@@ -4,15 +4,31 @@
   "private": true,
   "description": "A local, read-only sprint board for your GitLab work items and merge requests: comments, pipelines and live notifications in one page.",
   "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p .",
+    "prestart": "npm run build",
     "start": "node server.js",
+    "prehub": "npm run build",
     "hub": "node hub.js",
+    "pretest": "npm run build",
     "test": "node --test test/*.test.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18"
   },
   "dependencies": {
     "rxjs": "^7.8.2"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@puckeditor/core": "^0.24.2",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
 }

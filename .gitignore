@@ -13,3 +13,7 @@ deploy/public.config.json
 cloudflare/node_modules/
 cloudflare/.wrangler/
 cloudflare/.dev.vars
+
+# Built by npm run build (vite) from web/
+public/index.html
+public/assets/

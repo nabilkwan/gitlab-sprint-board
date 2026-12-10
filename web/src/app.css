@@ -55,7 +55,8 @@ html[data-text-size=large] .page-root { zoom: 1.12; }
 .part[data-height=short] { height: 220px; }
 .part[data-height=medium] { height: 380px; }
 .part[data-height=tall] { height: 560px; }
-.part[data-height=screen] { height: calc(100dvh - var(--chrome-h, 140px)); min-height: 360px; }
+/* --fill-h is the room left on the screen (parts/FillScreen.ts); the calc is the first guess before it's measured. */
+.part[data-height=screen] { height: var(--fill-h, calc(100dvh - 140px)); min-height: 360px; }
 .blk[data-height], .blk[data-hpx] { display: flex; flex-direction: column; }
 @media (max-width: 760px) { .part[data-show=wide] { display: none !important; } }
 @media (min-width: 761px) { .part[data-show=phone] { display: none !important; } }

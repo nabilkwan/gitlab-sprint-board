@@ -1,12 +1,13 @@
 // The Puck setup: every part in shared/layout.ts COMPONENTS, with its settings fields and how it draws.
 // The same setup draws the page normally (<Render>) and in the editor (<Puck>).
-import { useEffect, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import type { Config, Field } from '@puckeditor/core';
 import * as L from '../../../shared/layout.ts';
 import { BoardPart, ColumnPart, UrgentPart } from '../board/Board.tsx';
 import * as Top from '../parts/TopParts.tsx';
 import * as Sec from '../parts/Sections.tsx';
 import * as B from '../parts/Blocks.tsx';
+import { useFillScreen } from '../parts/FillScreen.ts';
 import * as F from './fields.tsx';
 import { DesignsField, TemplatesField, ColumnSetsField } from './presets.tsx';
 
@@ -105,7 +106,9 @@ const STARTERS: Record<string, Record<string, unknown>> = {
 const CATEGORIES: Record<L.Kind, string> = { layout: 'Layout', basic: 'Building blocks', top: 'Top bar', filter: 'Filters', board: 'Board', info: 'Sections' };
 
 // The page as a whole: its design (theme, font, background, …) and the presets.
-function PageRoot({ children, look }: { children: ReactNode; look: L.Look }) {
+function PageRoot({ children, look, editing }: { children: ReactNode; look: L.Look; editing: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useFillScreen(ref, editing);
   useEffect(() => {
     const root = document.documentElement;
     for (const k of Object.keys(L.LOOK)) root.dataset[k === 'background' ? 'pageBg' : k] = (look as any)[k];
@@ -113,7 +116,7 @@ function PageRoot({ children, look }: { children: ReactNode; look: L.Look }) {
     if (look.backgroundColor) root.style.setProperty('--page-bg', look.backgroundColor); else root.style.removeProperty('--page-bg');
   });
   // On phones the urgent row moves up while it has cards: under the top bar (TopParts HeaderPart), or here if there is none.
-  return <div className="page-root"><div id="phone-top-page" className="phone-top" />{children}</div>;
+  return <div ref={ref} className="page-root"><div id="phone-top-page" className="phone-top" />{children}</div>;
 }
 
 const lookFields: Record<string, Field> = Object.fromEntries([
@@ -129,7 +132,7 @@ export const config: Config = {
   root: {
     fields: { template: custom('Start from', TemplatesField), design: custom('Design', DesignsField), ...lookFields } as any,
     defaultProps: L.defaultLayout().page.root.props as any,
-    render: ({ children, puck: _p, editMode: _e, ...look }: any) => <PageRoot look={look}>{children}</PageRoot>,
+    render: ({ children, puck, editMode: _e, ...look }: any) => <PageRoot look={look} editing={!!puck?.isEditing}>{children}</PageRoot>,
   },
   components: Object.fromEntries(Object.entries(L.COMPONENTS).map(([type, spec]) => {
     const fields: Record<string, Field> = {};

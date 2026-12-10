@@ -4,7 +4,7 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   // The page is built from web/ into ../public before each deploy or dev run.
-  "build": { "command": "npm run build", "cwd": ".." },
+  "build": { "command": "npm run build", "cwd": "..", "watch_dir": ["../web/src", "../shared"] },
   // The Worker checks the session before any page is served.
   "assets": { "directory": "../public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none" },
   "durable_objects": { "bindings": [{ "name": "WORLD", "class_name": "World" }] },

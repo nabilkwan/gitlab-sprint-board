@@ -19,7 +19,7 @@ const RENDER: Record<string, ComponentType<any>> = {
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
   Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
   Heading: Sec.HeadingPart, Text: Sec.TextPart, Spacer: Sec.SpacerPart,
-  Box: B.BoxPart, Columns: B.ColumnsPart, Tabs: B.TabsPart, Fold: B.FoldPart, Image: B.ImagePart, Icon: B.IconPart, LinkButton: B.LinkButtonPart,
+  Split: B.SplitPart, Box: B.BoxPart, Columns: B.ColumnsPart, Tabs: B.TabsPart, Fold: B.FoldPart, Image: B.ImagePart, Icon: B.IconPart, LinkButton: B.LinkButtonPart,
   Badge: B.BadgePart, Callout: B.CalloutPart, Quote: B.QuotePart, Code: B.CodePart, List: B.ListPart, Table: B.TablePart, Markdown: B.MarkdownPart, Progress: B.ProgressPart,
 };
 
@@ -30,13 +30,14 @@ const LABELS: Record<string, string> = {
   title: 'Title', color: 'Color', unreadOnly: 'Unread only', pendingOnly: 'To do only', days: 'Days ahead', text: 'Text', sub: 'Subtitle', size: 'Size', line: 'Dividing line',
   count: 'How many', widths: 'Widths', c1: 'Area 1', c2: 'Area 2', c3: 'Area 3', c4: 'Area 4', tab1: 'Tab 1 name', tab2: 'Tab 2 name', tab3: 'Tab 3 name', tab4: 'Tab 4 name',
   open: 'Open at first', alt: 'Description (for screen readers)', caption: 'Caption', fit: 'Fit', icon: 'Icon', action: 'When clicked', url: 'Web link (https://…)',
-  look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
+  at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
 };
 const ENUM_NAMES: Record<string, string> = {
   column: 'Stacked', row: 'Side by side', grid: 'Grid', between: 'Spread out', stretch: 'Stretch', xl: 'Extra large',
   equal: 'Equal', wideLeft: 'First one wider', wideRight: 'Last one wider', contain: 'Whole picture', cover: 'Fill the space',
   link: 'Open a web link', notifications: 'Open notifications', mentions: 'Open mentions', backlog: 'Open backlog', reviewList: 'Open review list',
-  track: 'Track an item', myBoard: 'Open My board', sync: 'Sync now', none: 'No icon', checklist: 'Checklist',
+  track: 'Track an item', myBoard: 'Open My board', sync: 'Sync now', checklist: 'Checklist',
+  page: 'With the page', each: 'Each side on its own', left: 'Left side', right: 'Right side',
 };
 const yesNo = (label: string): Field => ({ type: 'radio', label, options: [{ label: 'On', value: true }, { label: 'Off', value: false }] });
 
@@ -47,7 +48,7 @@ function fieldFor(type: string, key: string, p: any): Field | null {
   switch (p.kind) {
     case 'text': return { type: 'text', label };
     case 'longText': return { type: 'textarea', label };
-    case 'enum': return { type: 'select', label, options: p.values.map((v: string) => ({ label: ENUM_NAMES[v] || F.words(v), value: v })) };
+    case 'enum': return { type: 'select', label, options: p.values.map((v: string) => ({ label: key === 'icon' && v === 'none' ? 'No icon' : ENUM_NAMES[v] || F.words(v), value: v })) };
     case 'bool': return yesNo(label);
     case 'int': return { type: 'number', label: type === 'Group' ? 'Grid columns' : label, min: p.min, max: p.max };
     case 'color': return custom(label, F.ColorField(p.fallback));

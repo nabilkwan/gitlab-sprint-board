@@ -229,3 +229,21 @@ html.editing .cols-cell, html.editing .box-items, html.editing .fold-items, html
 .rz-handle::after { content: ''; position: absolute; inset: 2px; border-radius: 4px; background: var(--puck-color-interactive, #8b99ff); box-shadow: 0 0 0 2px var(--puck-color-surface, #11141b); }
 .rz-se::after { border-radius: 50%; }
 .rz-tip { position: absolute; right: 8px; bottom: 8px; pointer-events: none; z-index: 3; padding: 2px 8px; border-radius: 6px; font: 600 12px/1.6 system-ui, sans-serif; background: var(--puck-color-surface-inverse, #e6e9ef); color: var(--puck-color-text-inverse, #0f1115); }
+
+/* ---------- split (parts/Blocks.tsx SplitPart) ---------- */
+.split { display: grid; grid-template-columns: minmax(0, calc(var(--split, 70) * 1%)) var(--split-gap, 14px) minmax(0, 1fr); align-items: start; min-width: 0; }
+.split-side { display: flex; flex-direction: column; gap: var(--page-gap, 14px); min-width: 0; }
+.split-side.scrolls { position: sticky; top: var(--sticky-top, 0px); max-height: calc(100dvh - var(--chrome-h, 140px)); overflow-y: auto; }
+.split-line { align-self: stretch; position: relative; }
+.split.has-line .split-line::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--line-2); }
+.split-drag { cursor: col-resize; min-width: 12px; touch-action: none; }
+.split-drag:hover::before, .split-drag[data-active]::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1px; background: var(--puck-color-interactive, #8b99ff); }
+.split-tip { position: absolute; top: 8px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); white-space: nowrap; }
+html.editing .split-side { outline: 1px dashed var(--line-2); outline-offset: -1px; border-radius: 8px; }
+@media (max-width: 760px) {
+  .split { grid-template-columns: minmax(0, 1fr); gap: var(--split-gap, 14px); }
+  .split-line { display: none; }
+  .split-right-first .split-right { order: -1; }
+  .split-side.scrolls { position: static; max-height: none; }
+}
+.split-drag[data-puck-overlay-portal]:hover { outline: none !important; }

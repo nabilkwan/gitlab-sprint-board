@@ -1,5 +1,6 @@
 // Building blocks: boxes, columns, tabs and folds that hold other parts, and pictures, buttons and text.
-import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useGetPuck } from '@puckeditor/core';
 import type { Style } from '../../../shared/layout.ts';
 import { S, openDialog, saveNodeProps, syncNow, toast, useStore } from '../store.ts';
 import { N, NotifPanel, setN } from '../notifications.tsx';
@@ -240,3 +241,77 @@ export function ProgressPart({ id, style, puck, label, value, max, color }: Base
   );
 }
 
+
+// ---------- split: two sides with a line you can move ----------
+
+const SPLIT_GAP: Record<string, string> = { none: '0px', tight: '8px', normal: 'var(--page-gap, 14px)', loose: '28px' };
+
+// The line between the sides. In the editor it can be dragged: data-puck-overlay-portal makes it clickable
+// inside the part, and its press is caught first so it never starts a drag of the whole split.
+function SplitLine({ id, editing }: { id: string; editing: boolean }) {
+  return editing ? <SplitDragLine id={id} /> : <div className="split-line" aria-hidden="true" />;
+}
+function SplitDragLine({ id }: { id: string }) {
+  const getPuck = useGetPuck();
+  const [tip, setTip] = useState('');
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const line = ref.current;
+    if (!line) return;
+    let at: number | null = null;
+    const box = () => line.parentElement!.getBoundingClientRect();
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      line.setPointerCapture(e.pointerId);
+      at = null;
+      line.dataset.active = '';
+    };
+    const move = (e: PointerEvent) => {
+      if (!line.hasPointerCapture(e.pointerId)) return;
+      const r = box();
+      at = Math.min(85, Math.max(15, Math.round(((e.clientX - r.left) / r.width) * 100)));
+      line.parentElement!.style.setProperty('--split', String(at));
+      setTip(`${at}% · ${100 - at}%`);
+    };
+    const up = (e: PointerEvent) => {
+      if (line.hasPointerCapture(e.pointerId)) line.releasePointerCapture(e.pointerId);
+      delete line.dataset.active;
+      setTip('');
+      if (at === null) return;
+      const { getItemById, getSelectorForId, dispatch } = getPuck();
+      const item = getItemById(id);
+      const sel = getSelectorForId(id);
+      if (item && sel) dispatch({ type: 'replace', destinationIndex: sel.index, destinationZone: sel.zone, data: { ...item, props: { ...item.props, at } } });
+    };
+    const stop = (e: Event) => e.stopPropagation();
+    line.addEventListener('pointerdown', down, true);
+    line.addEventListener('pointermove', move);
+    line.addEventListener('pointerup', up);
+    line.addEventListener('pointercancel', up);
+    line.addEventListener('mousedown', stop);
+    line.addEventListener('click', stop);
+    return () => {
+      line.removeEventListener('pointerdown', down, true);
+      line.removeEventListener('pointermove', move);
+      line.removeEventListener('pointerup', up);
+      line.removeEventListener('pointercancel', up);
+      line.removeEventListener('mousedown', stop);
+      line.removeEventListener('click', stop);
+    };
+  }, [id, getPuck]);
+  return <div ref={ref} data-puck-overlay-portal="" className="split-line split-drag" role="separator" aria-orientation="vertical" title="Drag to move the line">{tip && <span className="rz-tip split-tip">{tip}</span>}</div>;
+}
+
+export function SplitPart({ id, style, puck, at, line, gap, scroll, phoneFirst, left: Left, right: Right }: Base & { at: number; line: boolean; gap: string; scroll: string; phoneFirst: string; left: SlotComp; right: SlotComp }) {
+  const editing = !!puck?.isEditing;
+  return (
+    <Part type="Split" id={id} style={style} puck={puck} as="div" className={cx('split', line && 'has-line', `split-${phoneFirst}-first`)}
+      css={{ '--split': at, '--split-gap': SPLIT_GAP[gap] || SPLIT_GAP.normal } as CSSProperties}>
+      <Left className={cx('split-side split-left', scroll === 'each' && 'scrolls')} minEmptyHeight={80} />
+      <SplitLine id={id} editing={editing} />
+      <Right className={cx('split-side split-right', scroll === 'each' && 'scrolls')} minEmptyHeight={80} />
+    </Part>
+  );
+}

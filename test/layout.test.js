@@ -174,3 +174,17 @@ test('a part dragged to a size keeps its twelfths of the row and its height in p
   assert.deepEqual(st({ cols: '6', heightPx: 12.5 }), {}, 'only whole numbers');
   assert.deepEqual(st({ cols: 4, width: 'half', heightPx: 300, height: 'tall' }), { cols: 4, heightPx: 300 }, 'a dragged size replaces the named one');
 });
+
+test('a split holds two sides, with the line between them kept between 15% and 85%', () => {
+  const s = one('Split', { at: 70, left: [{ type: 'Board', props: { id: 'b' } }, { type: 'Urgent', props: { id: 'u' } }], right: [{ type: 'Notifications', props: { id: 'n' } }, { type: 'Image', props: { id: 'i' } }] });
+  assert.deepEqual(s.props.left.map((n) => n.type), ['Board', 'Urgent']);
+  assert.deepEqual(s.props.right.map((n) => n.type), ['Notifications', 'Image']);
+  assert.equal(s.props.at, 70);
+  assert.equal(one('Split', { at: 3 }).props.at, 15);
+  assert.equal(one('Split', { at: 99 }).props.at, 85);
+  assert.equal(one('Split', {}).props.scroll, 'page');
+  let side = null;
+  L.walk(L.TEMPLATES.sidebar.content(), (n) => { if (n.type === 'Split') side = n; });
+  assert.ok(side, 'the sidebar template is a split');
+  assert.deepEqual(side.props.left.map((n) => n.type), ['Board', 'Urgent']);
+});

@@ -221,6 +221,17 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
       items: { kind: 'slot' },
     },
   },
+  Split: {
+    name: 'Split', about: 'Two sides with a line between them. Drag the line in the editor to move it.', kind: 'layout',
+    props: {
+      at: { kind: 'int', min: 15, max: 85, fallback: 70 },
+      line: { kind: 'bool', fallback: true },
+      gap: { kind: 'enum', values: ['normal', 'none', 'tight', 'loose'] },
+      scroll: { kind: 'enum', values: ['page', 'each'] },
+      phoneFirst: { kind: 'enum', values: ['left', 'right'] },
+      left: slot, right: slot,
+    },
+  },
   Box: block('Box', 'A card or panel that holds other parts, with an optional title.', { title: sectionTitle, items: slot }),
   Columns: block('Columns', 'Two to four columns side by side, each holding its own parts.', {
     count: { kind: 'enum', values: ['2', '3', '4'] }, widths: { kind: 'enum', values: ['equal', 'wideLeft', 'wideRight'] }, c1: slot, c2: slot, c3: slot, c4: slot,
@@ -493,10 +504,9 @@ export const TEMPLATES: Record<string, { name: string; about: string; content: (
     ])],
   },
   sidebar: {
-    name: 'Board with sidebar', about: 'Notifications and due dates beside the board.',
+    name: 'Board with sidebar', about: 'The board and urgent row on the left, notifications and due dates on the right, split by a line you can move.',
     content: () => [topBar(), filterBar(), main([
-      n('Group', { direction: 'row', gap: 'normal', align: 'stretch', items: [board({ width: 'fill' }), n('Group', { direction: 'column', gap: 'normal', items: [n('Notifications'), n('DueSoon', { days: 14 })], style: { width: 'quarter' } })] }),
-      urgent(),
+      n('Split', { at: 72, line: true, gap: 'normal', scroll: 'page', phoneFirst: 'left', left: [board(), urgent()], right: [n('Notifications'), n('DueSoon', { days: 14 })] }),
     ])],
   },
   review: {

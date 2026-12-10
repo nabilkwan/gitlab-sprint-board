@@ -25,6 +25,8 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   // ---------- persistent UI state (manual moves, splits, tracked items, last-seen comments) ----------
 
   const state = { columns: {}, splitMRs: [], splitIssues: [], trackedIssues: [], trackedMRs: [], hidden: [], seen: {}, ...store.load() };
+  // A page saved by an older version, or edited by hand, is checked like any newly saved one.
+  if (state.layout) state.layout = Layout.sanitize(state.layout);
   function saveState() {
     if (!stopped) store.save(state);
   }

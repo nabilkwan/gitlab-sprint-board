@@ -4,6 +4,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const { startHub, issue, mrFor } = require('./helpers');
+const Layout = require('../shared/layout.ts');
+
+// The default page with the Board's props changed, as the editor would save it.
+function pageWith(board = {}, root = {}) {
+  const layout = Layout.defaultLayout();
+  Layout.walk(layout.page.content, (n) => { if (n.type === 'Board') Object.assign(n.props, board); });
+  Object.assign(layout.page.root.props, root);
+  return layout;
+}
+const columnsOf = (layout) => Layout.columnsOf(layout);
 
 const HOUR = 3600 * 1000;
 const people = () => ({
@@ -156,31 +166,32 @@ test('the board fetches what the layout tracks: MRs you review and labels you fo
   const titles = async () => (await a.get('/api/board')).data.cards.map((c) => c.title).sort();
   assert.deepEqual(await titles(), ['Alice work']);
 
-  const res = await a.post('/api/layout', { layout: { sources: { reviewing: true, labels: [{ label: 'Team::Pay', scope: 'anywhere' }] } } });
+  const res = await a.post('/api/layout', { layout: pageWith({ sources: { reviewing: true, labels: [{ label: 'Team::Pay', scope: 'anywhere' }] } }) });
   assert.equal(res.data.refetch, true);
   const cards = (await a.get('/api/board')).data.cards;
   assert.deepEqual(cards.map((c) => c.title).sort(), ['Alice work', 'Carol MR to review', 'Labelled 41', 'Labelled 42']);
   assert.deepEqual(cards.find((c) => c.title === 'Carol MR to review').roles, { assigned: false, wrote: false, reviewing: true, approved: true });
   assert.equal(cards.find((c) => c.title === 'Alice work').roles.reviewing, false);
 
-  await a.post('/api/layout', { layout: { sources: { assigned: false, labels: [{ label: 'Team::Pay', scope: 'project', path: 'other/app', kind: 'issues' }] } } });
+  await a.post('/api/layout', { layout: pageWith({ sources: { assigned: false, labels: [{ label: 'Team::Pay', scope: 'project', path: 'other/app', kind: 'issues' }] } }) });
   assert.deepEqual(await titles(), ['Labelled 42']);
-  assert.equal((await a.post('/api/layout', { layout: { sources: { assigned: false, labels: [{ label: 'Team::Pay', scope: 'project', path: 'other/app', kind: 'issues' }] }, look: { theme: 'light' } } })).data.refetch, false);
+  assert.equal((await a.post('/api/layout', { layout: pageWith({ sources: { assigned: false, labels: [{ label: 'Team::Pay', scope: 'project', path: 'other/app', kind: 'issues' }] } }, { theme: 'light' }) })).data.refetch, false);
 });
 
 test('a saved layout is cleaned, kept with the world, and lets cards move into your own columns', async (t) => {
   const h = await open(t);
   const a = await visitor(h);
-  const res = await a.post('/api/layout', { layout: { columns: [{ id: 'x1', title: 'Payments', color: '#ff0000', statuses: [] }, { id: 'review', title: 'With reviewer', color: 'url(evil)' }], look: { theme: 'light' }, evil: 1 } });
+  const cols = [{ type: 'Column', props: { id: 'payments', title: 'Payments', color: '#ff0000', statuses: [] } }, { type: 'Column', props: { id: 'review', title: 'With reviewer', color: 'url(evil)' } }];
+  const res = await a.post('/api/layout', { layout: { ...pageWith({ columns: cols }, { theme: 'light' }), evil: 1 } });
   assert.equal(res.status, 200);
   const board = (await a.get('/api/board')).data;
-  assert.equal(board.layout.columns[0].title, 'Payments');
-  assert.equal(board.layout.columns[1].color, '#b18cff');
-  assert.equal(board.layout.look.theme, 'light');
+  assert.equal(columnsOf(board.layout)[0].title, 'Payments');
+  assert.equal(columnsOf(board.layout)[1].color, '#b18cff');
+  assert.equal(board.layout.page.root.props.theme, 'light');
   assert.equal(board.layout.evil, undefined);
   const card = board.cards[0];
-  assert.equal((await a.post('/api/move', { cardId: card.id, column: 'x1', auto: card.auto })).status, 200);
-  assert.equal((await a.post('/api/move', { cardId: card.id, column: 'x7', auto: card.auto })).status, 400);
+  assert.equal((await a.post('/api/move', { cardId: card.id, column: 'payments', auto: card.auto })).status, 200);
+  assert.equal((await a.post('/api/move', { cardId: card.id, column: 'gone', auto: card.auto })).status, 400);
   assert.equal((await a.post('/api/layout', { layout: 'x' })).status, 400);
 
   const file = (await a.get('/api/hub/world')).data;
@@ -189,6 +200,6 @@ test('a saved layout is cleaned, kept with the world, and lets cards move into y
   assert.equal((await again.get('/api/board')).data.layout, null);
   assert.equal((await again.post('/api/hub/world', file)).status, 200);
   const back = (await again.get('/api/board')).data;
-  assert.equal(back.layout.columns[0].title, 'Payments');
-  assert.equal(back.cards[0].column, 'x1');
+  assert.equal(columnsOf(back.layout)[0].title, 'Payments');
+  assert.equal(back.cards[0].column, 'payments');
 });

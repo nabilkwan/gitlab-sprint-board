@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { gitlabUrl, createSend, readBody } = require('./http');
-const Layout = require('./public/layout.js');
+const Layout = require('./shared/layout.ts');
 
 function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TOKEN': TOKEN }), store, log = console.log, logError = console.error, onUnauthorized = () => {}, checkRedirect = async () => {} }) {
   const WEB = gitlabUrl(CONFIG);
@@ -371,8 +371,8 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   async function buildBoard() {
     const t0 = Date.now();
     const since = new Date(Date.now() - CONFIG.closedIssueDays * 864e5).toISOString();
-    // What the person chose to track (layout.js sources); everything is on except MRs they review.
-    const src = state.layout?.sources || Layout.sanitize(null).sources;
+    // What the person chose to track (the Board's sources); everything is on except MRs they review.
+    const src = Layout.sourcesOf(state.layout);
     const none = Promise.resolve([]);
     const [openIssues, recentIssues, myOpenMRsAssigned, myOpenMRsAuthored, authoredOpen, authoredClosed, reviewingMRs, labelled] = await Promise.all([
       src.assigned ? glAll(`/issues?assignee_username=${enc(CONFIG.me)}&scope=all&state=opened`) : none,
@@ -1155,7 +1155,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     switch (p) {
       case '/api/move':
         if (b.column === null) delete state.columns[b.cardId];
-        else if (COLUMNS.includes(b.column) || state.layout?.columns.some((c) => c.id === b.column)) state.columns[b.cardId] = { column: b.column, auto: b.auto };
+        else if (COLUMNS.includes(b.column) || (state.layout && Layout.columnsOf(state.layout).some((c) => c.id === b.column))) state.columns[b.cardId] = { column: b.column, auto: b.auto };
         else return send(res, 400, { error: 'bad column' });
         if (boardCache) {
           for (const c of boardCache.data.cards) {
@@ -1187,13 +1187,13 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
         break;
       }
       case '/api/layout': {
-        const tracked = JSON.stringify(state.layout?.sources || Layout.sanitize(null).sources);
+        const tracked = JSON.stringify(Layout.sourcesOf(state.layout));
         if (b.layout === null) delete state.layout;
         else if (b.layout && typeof b.layout === 'object' && !Array.isArray(b.layout)) state.layout = Layout.sanitize(b.layout);
         else return send(res, 400, { error: 'layout must be an object, or null to reset' });
         saveState();
         // What the board tracks changed: the next board read fetches from GitLab again.
-        const refetch = JSON.stringify(state.layout?.sources || Layout.sanitize(null).sources) !== tracked;
+        const refetch = JSON.stringify(Layout.sourcesOf(state.layout)) !== tracked;
         if (refetch) invalidate();
         return send(res, 200, { layout: state.layout || null, refetch });
       }

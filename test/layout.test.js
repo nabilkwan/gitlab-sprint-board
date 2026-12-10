@@ -1,181 +1,120 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const L = require('../public/layout.js');
+const L = require('../shared/layout.ts');
 
 const card = (over = {}) => ({ auto: 'notStarted', column: 'notStarted', manual: false, labels: [], issues: [], mrs: [], title: 'Fix login', severityLevel: null, priority: null, roles: {}, ...over });
+const types = (layout) => { const out = []; L.walk(layout.page.content, (n) => out.push(n.type)); return out; };
+// A page with just a board holding these columns.
+const withColumns = (columns, board = {}) => L.sanitize({ page: { root: { props: {} }, content: [{ type: 'Board', props: { id: 'board', ...board, columns: columns.map((c) => ({ type: 'Column', props: c })) } }] } });
 
-test('the default layout matches the original board', () => {
-  const d = L.sanitize(null);
-  assert.deepEqual(d.columns.map((c) => [c.id, c.statuses]), [['notStarted', ['notStarted']], ['inProgress', ['inProgress']], ['created', ['created']], ['review', ['review']], ['approved', ['approved']]]);
-  assert.equal(d.columns[0].title, "Haven't started");
-  assert.equal(d.urgent.title, 'Urgent');
-  assert.deepEqual(d.rules, []);
-  assert.deepEqual(d.sources, { assigned: true, createdIssues: true, assignedMRs: true, wroteMRs: true, reviewing: false, labels: [] });
+test('the default page is the board as it always looked: top bar, filters, five columns, urgent row', () => {
+  const d = L.defaultLayout();
+  assert.deepEqual(L.columnsOf(d).map((c) => [c.id, c.statuses]), [['notStarted', ['notStarted']], ['inProgress', ['inProgress']], ['created', ['created']], ['review', ['review']], ['approved', ['approved']]]);
+  for (const t of ['Header', 'Brand', 'Stats', 'MenuButton', 'SyncButton', 'FilterBar', 'Search', 'Board', 'Urgent']) assert.ok(types(d).includes(t), t);
+  assert.equal(L.nameOf(d), 'Sprint Board');
+  assert.deepEqual(L.urgentOf(d), { title: 'Urgent', color: L.DEFAULT_COLORS.urgent });
+  assert.deepEqual(L.sourcesOf(d), { assigned: true, createdIssues: true, assignedMRs: true, wroteMRs: true, reviewing: false, labels: [] });
+  assert.equal(d.page.root.props.theme, 'dark');
   assert.equal(L.place(card({ auto: 'review' }), d).column, 'review');
   assert.equal(L.place(card({ auto: 'urgent' }), d).column, 'urgent');
+  assert.deepEqual(L.sanitize(d), d);
+  assert.deepEqual(L.sanitize(null).page.content.length, d.page.content.length);
 });
 
-test('bad or unknown input is dropped instead of saved', () => {
-  const s = L.sanitize({
-    columns: [
-      { id: 'review', title: '  ', color: 'red; background:url(x)', statuses: ['review', 'evil'] },
-      { id: 'x1', title: 'A'.repeat(200), color: '#ABCDEF', statuses: [], when: [{ field: 'label', op: 'is', value: 'Bug' }, { field: 'eval', op: 'is', value: 'x' }, { field: 'you', op: 'is', value: 'boss' }] },
-      { id: '__proto__', title: 'bad' },
-      { id: 'x1', title: 'duplicate' },
-    ],
-    rules: [{ field: 'label', op: 'is', value: 'P1', action: 'move' }, { field: 'status', op: 'is', value: 'approved', action: 'hide' }],
-    sources: { reviewing: true, assigned: 'yes', labels: [{ label: 'Type::Bug', scope: 'project', path: 'shop/api', kind: 'issues' }, { label: '', scope: 'anywhere' }, { label: 'x', scope: 'group', path: '../etc' }] },
-    look: { theme: 'neon', accent: 'javascript:1', density: 'roomy' },
-    evil: true,
-  });
-  assert.deepEqual(s.columns.map((c) => c.id), ['review', 'x1']);
-  assert.equal(s.columns[0].title, 'Review');
-  assert.equal(s.columns[0].color, L.DEFAULT_COLORS.review);
-  assert.deepEqual(s.columns[0].statuses, ['review']);
-  assert.equal(s.columns[1].title.length, 40);
-  assert.deepEqual(s.columns[1].when, [{ field: 'label', op: 'is', value: 'Bug' }]);
-  assert.deepEqual(s.rules, [{ field: 'status', op: 'is', value: 'approved', action: 'hide' }]);
-  assert.deepEqual(s.sources, { assigned: true, createdIssues: true, assignedMRs: true, wroteMRs: true, reviewing: true, labels: [{ label: 'Type::Bug', scope: 'project', path: 'shop/api', kind: 'issues' }] });
-  assert.deepEqual(s.look, { ...L.sanitize(null).look, density: 'roomy' });
+test('unknown parts, props and values are dropped instead of saved', () => {
+  const s = L.sanitize({ evil: 1, page: { root: { props: { theme: 'neon', accent: 'javascript:1', font: 'url(x)', evil: 1 } }, content: [
+    { type: 'Script', props: { id: 'x1', src: 'evil' } },
+    { type: 'Heading', props: { id: 'h1', text: '<b>Hi</b>', size: 'huge', onclick: 'alert(1)', style: { background: 'red', text: '#ABCDEF', width: 'half', evil: 'x' } } },
+    { type: 'Heading', props: { id: 'h1', text: 'duplicate id' } },
+    { type: 'Heading', props: { id: '../bad', text: 'bad id' } },
+    { type: 'Links', props: { id: 'l1', items: [{ title: 'Docs', url: 'https://example.com/docs' }, { url: 'javascript:alert(1)' }, { url: 'data:text/html,x' }] } },
+    { type: 'Board', props: { id: 'b1', sources: { reviewing: true, assigned: 'yes', labels: [{ label: 'Type::Bug', scope: 'project', path: 'shop/api', kind: 'issues' }, { label: 'x', scope: 'group', path: '../etc' }] }, rules: [{ field: 'label', op: 'is', value: 'P1', action: 'move' }, { field: 'status', op: 'is', value: 'approved', action: 'hide' }], columns: [
+      { type: 'Column', props: { id: 'review', title: '  ', color: 'red; background:url(x)', statuses: ['review', 'evil'], when: [{ field: 'eval', op: 'is', value: 'x' }, { field: 'label', op: 'is', value: 'Bug' }] } },
+      { type: 'Heading', props: { id: 'h9', text: 'not a column' } },
+    ] } },
+  ] } });
+  const nodes = s.page.content;
+  assert.deepEqual(s.page.root.props, L.defaultLayout().page.root.props);
+  assert.deepEqual(nodes.map((n) => n.type), ['Header', 'Heading', 'Links', 'Board']);
+  assert.deepEqual(nodes[1].props, { id: 'h1', style: { text: '#abcdef', width: 'half' }, text: '<b>Hi</b>', sub: '', size: 'large' });
+  assert.deepEqual(nodes[2].props.items, [{ title: 'Docs', url: 'https://example.com/docs' }]);
+  const col = L.columnsOf(s)[0];
+  assert.deepEqual([col.title, col.color, col.statuses, col.when], ['New column', L.DEFAULT_COLORS.review, ['review'], [{ field: 'label', op: 'is', value: 'Bug' }]]);
+  assert.equal(L.columnsOf(s).length, 1);
+  assert.deepEqual(L.sourcesOf(s), { assigned: true, createdIssues: true, assignedMRs: true, wroteMRs: true, reviewing: true, labels: [{ label: 'Type::Bug', scope: 'project', path: 'shop/api', kind: 'issues' }] });
+  assert.deepEqual(L.boardOf(s).rules, [{ field: 'status', op: 'is', value: 'approved', action: 'hide' }]);
   assert.equal(s.evil, undefined);
 });
 
-test('a column shows its statuses, and columns with conditions are checked first', () => {
-  const s = L.sanitize({ columns: [
-    { id: 'notStarted', title: 'To do', statuses: ['notStarted'] },
-    { id: 'x1', title: 'Doing', statuses: ['inProgress', 'created', 'review'] },
-    { id: 'x2', title: 'Bugs', statuses: [], when: [{ field: 'label', op: 'is', value: 'type::bug' }] },
-  ] });
-  assert.equal(L.place(card({ auto: 'review' }), s).column, 'x1');
-  assert.equal(L.place(card({ auto: 'review', labels: ['Type::Bug'] }), s).column, 'x2');
-  assert.equal(L.place(card({ auto: 'approved' }), s).column, 'tray');
-  assert.equal(L.place(card({ auto: 'urgent', labels: ['Type::Bug'] }), s).column, 'urgent');
-  assert.deepEqual(L.lanes(s).map((c) => c.title), ['To do', 'Doing', 'Bugs']);
+test('a page always keeps a My board button, so the editor can be reached', () => {
+  const s = L.sanitize({ page: { root: { props: {} }, content: [{ type: 'Heading', props: { id: 'h1', text: 'Only a heading' } }] } });
+  assert.deepEqual(types(s), ['Header', 'MenuButton', 'Heading']);
+  const kept = L.sanitize({ page: { root: { props: {} }, content: [{ type: 'Header', props: { id: 'top', items: [{ type: 'Brand', props: { id: 'br' } }] } }] } });
+  assert.deepEqual(types(kept), ['Header', 'Brand', 'MenuButton']);
 });
 
-test('conditions about you, pipelines and status', () => {
-  const s = L.sanitize({
-    columns: [
-      { id: 'x1', title: 'Needs my review', statuses: ['created', 'review'], when: [{ field: 'you', op: 'is', value: 'reviewing' }, { field: 'you', op: 'is', value: 'notApproved' }] },
-      { id: 'x2', title: 'I approved', statuses: [], when: [{ field: 'you', op: 'is', value: 'approved' }] },
-      { id: 'x3', title: 'Broken', statuses: [], when: [{ field: 'pipeline', op: 'is', value: 'failed' }] },
-    ],
-    rules: [{ field: 'severity', op: 'atLeast', value: '3', action: 'highlight', color: '#00ff00' }, { field: 'title', op: 'contains', value: 'chore', action: 'hide' }],
-  });
-  const reviewing = { reviewing: true };
-  assert.equal(L.place(card({ auto: 'review', roles: reviewing }), s).column, 'x1');
-  assert.equal(L.place(card({ auto: 'review', roles: { reviewing: true, approved: true } }), s).column, 'x2');
-  assert.equal(L.place(card({ auto: 'created', mrs: [{ state: 'opened', pipeline: { status: 'failed' } }] }), s).column, 'x3');
+test('limits: one board and one urgent row, columns only inside the board, no endless nesting', () => {
+  const many = L.sanitize({ page: { root: { props: {} }, content: [
+    { type: 'Board', props: { id: 'b1' } }, { type: 'Board', props: { id: 'b2' } }, { type: 'Urgent', props: { id: 'u1' } }, { type: 'Urgent', props: { id: 'u2' } },
+    { type: 'Column', props: { id: 'loose' } },
+  ] } });
+  assert.deepEqual(types(many), ['Header', 'MenuButton', 'Board', 'Urgent']);
+  let deep = { type: 'Spacer', props: { id: 'leaf' } };
+  for (let i = 0; i < 20; i++) deep = { type: 'Group', props: { id: `g${i}`, items: [deep] } };
+  assert.ok(types(L.sanitize({ page: { root: { props: {} }, content: [deep] } })).filter((t) => t === 'Group').length <= 11);
+  const lots = Array.from({ length: 400 }, (_, i) => ({ type: 'Spacer', props: { id: `s${i}` } }));
+  assert.ok(types(L.sanitize({ page: { root: { props: {} }, content: [{ type: 'Group', props: { id: 'g', items: lots } }] } })).length <= 70);
+});
+
+test('a column shows its statuses, and columns with conditions are checked first', () => {
+  const s = withColumns([
+    { id: 'notStarted', title: 'To do', statuses: ['notStarted'] },
+    { id: 'doing', title: 'Doing', statuses: ['inProgress', 'created', 'review'] },
+    { id: 'bugs', title: 'Bugs', statuses: [], when: [{ field: 'label', op: 'is', value: 'type::bug' }] },
+  ]);
+  assert.equal(L.place(card({ auto: 'review' }), s).column, 'doing');
+  assert.equal(L.place(card({ auto: 'review', labels: ['Type::Bug'] }), s).column, 'bugs');
+  assert.equal(L.place(card({ auto: 'approved' }), s).column, 'tray');
+  assert.equal(L.place(card({ auto: 'urgent', labels: ['Type::Bug'] }), s).column, 'urgent');
+});
+
+test('conditions about you, pipelines and status, and highlight or hide rules', () => {
+  const you = (value) => ({ field: 'you', op: 'is', value });
+  const s = withColumns([
+    { id: 'needs', title: 'Needs my review', statuses: ['created', 'review'], when: [you('reviewing'), you('notApproved')] },
+    { id: 'done', title: 'I approved', statuses: [], when: [you('approved')] },
+    { id: 'broken', title: 'Broken', statuses: [], when: [{ field: 'pipeline', op: 'is', value: 'failed' }] },
+  ], { rules: [{ field: 'severity', op: 'atLeast', value: '3', action: 'highlight', color: '#00ff00' }, { field: 'title', op: 'contains', value: 'chore', action: 'hide' }] });
+  assert.equal(L.place(card({ auto: 'review', roles: { reviewing: true } }), s).column, 'needs');
+  assert.equal(L.place(card({ auto: 'review', roles: { reviewing: true, approved: true } }), s).column, 'done');
+  assert.equal(L.place(card({ auto: 'created', mrs: [{ state: 'opened', pipeline: { status: 'failed' } }] }), s).column, 'broken');
   assert.equal(L.place(card({ severityLevel: 4 }), s).highlight, '#00ff00');
   assert.equal(L.place(card({ title: 'Chore: bump deps' }), s).hidden, true);
 });
 
 test('a manual move wins, and one to a column that no longer exists is forgotten', () => {
-  const s = L.sanitize(null);
+  const s = L.defaultLayout();
   assert.equal(L.place(card({ manual: true, column: 'approved', auto: 'created' }), s).column, 'approved');
-  assert.equal(L.place(card({ manual: true, column: 'x9', auto: 'created' }), s).column, 'created');
+  assert.equal(L.place(card({ manual: true, column: 'gone', auto: 'created' }), s).column, 'created');
 });
 
-test('presets are valid layouts', () => {
-  for (const [name, p] of Object.entries(L.PRESETS)) assert.deepEqual(L.sanitize({ columns: p.columns }).columns, p.columns, name);
-  assert.deepEqual(L.PRESETS.simple.columns.map((c) => c.title), ['To do', 'Doing', 'Done']);
-  assert.ok(L.PRESETS.reviewer.columns.some((c) => c.when.some((w) => w.value === 'reviewing')));
+test('a review list follows its column, or falls back when the column is gone', () => {
+  const page = (column) => L.sanitize({ page: { root: { props: {} }, content: [
+    { type: 'Board', props: { id: 'b', columns: [{ type: 'Column', props: { id: 'todo', statuses: ['notStarted'] } }, { type: 'Column', props: { id: 'review', statuses: ['review'] } }] } },
+    { type: 'ReviewList', props: { id: 'r', column } },
+  ] } }).page.content.find((x) => x.type === 'ReviewList').props.column;
+  assert.equal(page('todo'), 'todo');
+  assert.equal(page('urgent'), 'urgent');
+  assert.equal(page('gone'), 'review');
 });
 
-test('the default page is the board with the urgent row under it', () => {
-  const { page } = L.sanitize(null);
-  assert.deepEqual(page.blocks.map((b) => [b.type, b.x, b.y, b.w]), [['board', 0, 0, 12], ['urgent', 0, 13, 12]]);
-});
-
-test('sections are checked: known types, inside the grid, no overlaps, safe settings', () => {
-  const { page } = L.sanitize({ page: { blocks: [
-    { id: 'b1', type: 'board', x: 0, y: 0, w: 12, h: 10 },
-    { id: 'b2', type: 'board', x: 0, y: 10, w: 12, h: 10 },
-    { id: 'b3', type: 'notes', x: 10, y: 3, w: 5, h: 1, settings: { text: 'x'.repeat(9000) } },
-    { id: 'b4', type: 'links', x: 0, y: 0, w: 4, h: 4, settings: { items: [{ title: 'Docs', url: 'https://example.com/docs' }, { title: 'Bad', url: 'javascript:alert(1)' }, { url: 'http://a.example' }] } },
-    { id: 'b5', type: 'script', x: 0, y: 0, w: 4, h: 4 },
-    { id: 'b6', type: 'reviewList', x: 0, y: 0, w: 4, h: 4, settings: { column: 'nowhere' } },
-    { id: 'bad id', type: 'notes', x: 0, y: 0, w: 4, h: 4 },
-  ] } });
-  assert.deepEqual(page.blocks.map((b) => b.id).sort(), ['b1', 'b3', 'b4', 'b6']);
-  const notes = page.blocks.find((b) => b.id === 'b3');
-  assert.deepEqual([notes.x, notes.w, notes.h], [7, 5, 3]);
-  assert.equal(notes.settings.text.length, 5000);
-  assert.deepEqual(page.blocks.find((b) => b.id === 'b4').settings.items, [{ title: 'Docs', url: 'https://example.com/docs' }, { title: 'a.example', url: 'http://a.example' }]);
-  assert.equal(page.blocks.find((b) => b.id === 'b6').settings.column, 'review');
-  for (const a of page.blocks) for (const b of page.blocks) if (a !== b) assert.ok(!L.overlaps(a, b), `${a.id} overlaps ${b.id}`);
-});
-
-test('moving a section pushes the others out of the way, then everything settles up', () => {
-  const blocks = [{ id: 'a', x: 0, y: 0, w: 6, h: 4 }, { id: 'b', x: 0, y: 4, w: 6, h: 4 }, { id: 'c', x: 6, y: 0, w: 6, h: 2 }];
-  const dragged = L.compact(blocks.map((b) => (b.id === 'a' ? { ...b, y: 5 } : b)), 'a');
-  assert.deepEqual(dragged.map((b) => [b.id, b.y]), [['b', 0], ['c', 0], ['a', 5]]);
-  assert.deepEqual(L.compact(dragged).map((b) => [b.id, b.y]), [['b', 0], ['c', 0], ['a', 4]]);
-});
-
-test('page templates are valid and an empty page stays empty', () => {
-  for (const [name, t] of Object.entries(L.PAGE_TEMPLATES)) assert.deepEqual(L.sanitize({ page: t }).page, t, name);
-  assert.deepEqual(L.sanitize({ page: { blocks: [] } }).page.blocks, []);
-});
-
-test('a neighbour sharing an edge follows it when a section is resized', () => {
-  const page = [{ id: 'a', type: 'board', x: 0, y: 0, w: 9, h: 10 }, { id: 'b', type: 'notes', x: 9, y: 0, w: 3, h: 10 }];
-  const at = (list, id) => { const b = list.find((x) => x.id === id); return [b.x, b.y, b.w]; };
-  const narrower = L.reflow(page, { ...page[0], w: 6 });
-  assert.deepEqual(at(narrower, 'b'), [6, 0, 6]);
-  const wider = L.reflow(narrower, { ...narrower.find((b) => b.id === 'a'), w: 8 });
-  assert.deepEqual(at(wider, 'b'), [8, 0, 4]);
-  // too narrow to stay beside it: it goes below instead
-  const full = L.reflow(page, { ...page[0], w: 11 });
-  assert.deepEqual(at(full, 'b'), [9, 10, 3]);
-});
-
-test('a section dropped into a row makes room beside it, and its old neighbour fills the gap', () => {
-  const page = [
-    { id: 'a', type: 'notes', x: 0, y: 0, w: 6, h: 4 }, { id: 'b', type: 'notes', x: 6, y: 0, w: 6, h: 4 },
-    { id: 'c', type: 'links', x: 0, y: 4, w: 12, h: 4 },
-  ];
-  const moved = L.compact(L.reflow(page, { ...page[0], y: 4, w: 4 }));
-  const at = (id) => { const b = moved.find((x) => x.id === id); return [b.x, b.y, b.w]; };
-  assert.deepEqual(at('b'), [0, 0, 12]);
-  assert.deepEqual(at('a'), [0, 4, 4]);
-  assert.deepEqual(at('c'), [4, 4, 8]);
-  for (const p of moved) for (const q of moved) if (p !== q) assert.ok(!L.overlaps(p, q));
-});
-
-test('checking a layout keeps the gaps the person left, but never overlaps', () => {
-  const { page } = L.sanitize({ page: { blocks: [{ id: 'b1', type: 'notes', x: 0, y: 6, w: 4, h: 4 }, { id: 'b2', type: 'links', x: 0, y: 8, w: 4, h: 4 }] } });
-  assert.deepEqual(page.blocks.map((b) => [b.id, b.y]), [['b1', 6], ['b2', 10]]);
-});
-
-test('the whole page design is checked, and the default looks as it always did', () => {
-  assert.deepEqual(L.sanitize(null).look, { theme: 'dark', accent: L.DEFAULT_ACCENT, density: 'normal', font: 'system', textSize: 'normal', corners: 'normal', background: 'plain', backgroundColor: null, width: 'full', gap: 'normal', name: '', stats: true, filters: true });
-  const look = L.sanitize({ look: { theme: 'light', font: 'serif', textSize: 'large', corners: 'square', background: 'dots', backgroundColor: '#112233', width: 'narrow', gap: 'loose', name: '  My   review desk  ', stats: false, filters: false, evil: 1 } }).look;
-  assert.deepEqual(look, { theme: 'light', accent: L.DEFAULT_ACCENT, density: 'normal', font: 'serif', textSize: 'large', corners: 'square', background: 'dots', backgroundColor: '#112233', width: 'narrow', gap: 'loose', name: 'My review desk', stats: false, filters: false });
-  assert.equal(L.sanitize({ look: { font: 'url(x)', background: 'url(evil)', backgroundColor: 'red', name: 'A'.repeat(99) } }).look.name.length, 40);
-  assert.equal(L.sanitize({ look: { font: 'url(x)' } }).look.font, 'system');
-  for (const [name, p] of Object.entries(L.DESIGNS)) assert.deepEqual(L.sanitize({ look: p.look }).look, { ...L.sanitize(null).look, ...p.look }, name);
-});
-
-test('every section can be styled, and only known styles are kept', () => {
-  const page = (style) => L.sanitize({ page: { blocks: [{ id: 'b1', type: 'notes', x: 0, y: 0, w: 4, h: 4, style }] } }).page.blocks[0].style;
-  assert.deepEqual(page(undefined), {});
-  assert.deepEqual(page({ background: '#ABCDEF', text: '#000000', accent: '#ff00ff', border: 'strong', corners: 'round', padding: 'roomy', shadow: 'soft', title: 'hidden', titleSize: 'large', textSize: 'small', align: 'center' }),
-    { background: '#abcdef', text: '#000000', accent: '#ff00ff', border: 'strong', corners: 'round', padding: 'roomy', shadow: 'soft', title: 'hidden', titleSize: 'large', textSize: 'small', align: 'center' });
-  assert.deepEqual(page({ background: 'none', border: 'none', text: 'expression(1)', corners: 99, shadow: 'glow', evil: 'x' }), { background: 'none', border: 'none' });
-});
-
-test('heading, text and spacer sections hold only plain text and known options', () => {
-  const blocks = L.sanitize({ page: { blocks: [
-    { id: 'b1', type: 'heading', x: 0, y: 0, w: 12, h: 2, settings: { text: '<b>Sprint 42</b>', size: 'xl', sub: 'Goals for the week' } },
-    { id: 'b2', type: 'text', x: 0, y: 2, w: 6, h: 3, settings: { text: 'Line one\nLine two'.padEnd(3000, '.') } },
-    { id: 'b3', type: 'spacer', x: 6, y: 2, w: 6, h: 1, settings: { line: true } },
-    { id: 'b4', type: 'heading', x: 0, y: 6, w: 12, h: 2, settings: { size: 'huge' } },
-  ] } }).page.blocks;
-  assert.deepEqual(blocks[0].settings, { text: '<b>Sprint 42</b>', size: 'xl', sub: 'Goals for the week' });
-  assert.equal(blocks[1].settings.text.length, 2000);
-  assert.deepEqual(blocks[2].settings, { line: true });
-  assert.deepEqual(blocks[3].settings, { text: 'Heading', size: 'large', sub: '' });
-  assert.equal(blocks[2].h, 1);
+test('templates, designs and column sets are valid', () => {
+  for (const t of Object.keys(L.TEMPLATES)) { const x = L.defaultLayout(t); assert.deepEqual(L.sanitize(x), x, t); assert.equal(L.columnsOf(x).length, 5, t); }
+  for (const [k, d] of Object.entries(L.DESIGNS)) {
+    const s = L.sanitize({ page: { root: { props: d.look }, content: [] } });
+    assert.deepEqual(s.page.root.props, { ...L.defaultLayout().page.root.props, ...d.look }, k);
+  }
+  for (const [k, set] of Object.entries(L.COLUMN_SETS)) assert.deepEqual(L.columnsOf(withColumns(set.columns().map((c) => c.props))).map((c) => c.id), set.columns().map((c) => c.props.id), k);
+  assert.ok(L.COLUMN_SETS.reviewer.columns().some((c) => c.props.when.some((w) => w.value === 'reviewing')));
 });

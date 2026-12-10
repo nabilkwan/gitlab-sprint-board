@@ -14,6 +14,8 @@ export function styleAttrs(st: Style = {}) {
   else if (st.background) css['--sec-bg'] = st.background;
   if (st.text) css['--sec-text'] = st.text;
   if (st.accent) css['--accent'] = st.accent;
+  if (st.cols) { data['data-cols'] = String(st.cols); css['--span'] = String(st.cols); }
+  if (st.heightPx) { data['data-hpx'] = ''; css['--part-h'] = `${st.heightPx}px`; }
   return { data, css };
 }
 

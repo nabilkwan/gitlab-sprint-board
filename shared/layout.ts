@@ -152,7 +152,9 @@ export const STYLE = {
   show: ['wide', 'phone'],
 } as const;
 export const STYLE_COLORS = ['background', 'text', 'accent'] as const;
-export type Style = Partial<{ [K in keyof typeof STYLE]: (typeof STYLE)[K][number] } & Record<(typeof STYLE_COLORS)[number], string>>;
+// Sizes set by dragging a part's edges in the editor: twelfths of the row it sits in, and pixels.
+export const STYLE_NUMBERS = { cols: [1, 12], heightPx: [40, 2000] } as const;
+export type Style = Partial<{ -readonly [K in keyof typeof STYLE]: (typeof STYLE)[K][number] } & Record<(typeof STYLE_COLORS)[number], string> & Record<keyof typeof STYLE_NUMBERS, number>>;
 function style(input: unknown): Style {
   const src = isObj(input) ? input : {};
   const out: Obj = {};
@@ -161,6 +163,9 @@ function style(input: unknown): Style {
     else if (color(src[k], null)) out[k] = color(src[k], null);
   }
   for (const [k, list] of Object.entries(STYLE)) if ((list as readonly unknown[]).includes(src[k])) out[k] = src[k];
+  for (const [k, [min, max]] of Object.entries(STYLE_NUMBERS)) if (Number.isInteger(src[k])) out[k] = int(src[k], min, max, min);
+  if (out.cols) delete out.width;
+  if (out.heightPx) delete out.height;
   return out as Style;
 }
 

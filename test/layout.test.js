@@ -165,3 +165,12 @@ test('text blocks keep their text, and numbers stay in range', () => {
   assert.equal(bar.props.value, 150, 'a bar over its goal shows as full but keeps the number');
   assert.equal(one('Callout', { tone: 'evil' }).props.tone, 'info');
 });
+
+test('a part dragged to a size keeps its twelfths of the row and its height in pixels, within limits', () => {
+  const st = (style) => one('Text', { style }).props.style;
+  assert.deepEqual(st({ cols: 6, heightPx: 320 }), { cols: 6, heightPx: 320 });
+  assert.deepEqual(st({ cols: 0, heightPx: 5 }), { cols: 1, heightPx: 40 });
+  assert.deepEqual(st({ cols: 99, heightPx: 99999 }), { cols: 12, heightPx: 2000 });
+  assert.deepEqual(st({ cols: '6', heightPx: 12.5 }), {}, 'only whole numbers');
+  assert.deepEqual(st({ cols: 4, width: 'half', heightPx: 300, height: 'tall' }), { cols: 4, heightPx: 300 }, 'a dragged size replaces the named one');
+});

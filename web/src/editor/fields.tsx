@@ -170,9 +170,25 @@ const STYLE_NAMES: Record<string, string> = { title: 'Title', titleSize: 'Title 
 const DEFAULT_NAMES: Record<string, string> = { title: 'Shown', show: 'Every screen', width: 'Automatic', height: 'Automatic', border: 'Normal', corners: 'Page default', shadow: 'Normal', padding: 'Normal', titleSize: 'Normal', textSize: 'Normal', align: 'Left' };
 const VALUE_NAMES: Record<string, string> = { wide: 'Wide screens only', phone: 'Phones only', screen: 'Fill the screen', fill: 'Fill the space', hidden: 'Hidden' };
 
+// A named size and a dragged one replace each other: picking one clears the other.
+const SIZE_PAIR: Record<string, string> = { width: 'cols', height: 'heightPx', cols: 'width', heightPx: 'height' };
+
 export function StyleField({ value, onChange }: FieldProps<L.Style>) {
   const v = value || {};
-  const put = (k: string, x: string) => { const next: Record<string, string> = { ...v }; if (x) next[k] = x; else delete next[k]; onChange(next as L.Style); };
+  const put = (k: string, x: string | number) => {
+    const next: Record<string, unknown> = { ...v };
+    if (x !== '' && x !== 0) { next[k] = x; if (SIZE_PAIR[k]) delete next[SIZE_PAIR[k]]; } else delete next[k];
+    onChange(next as L.Style);
+  };
+  const num = (k: 'cols' | 'heightPx', label: string, hint: string) => {
+    const [min, max] = L.STYLE_NUMBERS[k];
+    return (
+      <label className="ed-field"><span className="ed-color-name">{label}</span>
+        <input type="number" min={min} max={max} step={k === 'cols' ? 1 : 10} placeholder={hint} value={v[k] ?? ''}
+          onChange={(e) => { const n = Math.round(Number(e.target.value)); put(k, e.target.value === '' ? '' : Math.min(max, Math.max(min, n))); }} />
+      </label>
+    );
+  };
   return (
     <div className="ed-row ed-style">
       {STYLE_GROUPS.map(([group, keys]) => (
@@ -181,11 +197,12 @@ export function StyleField({ value, onChange }: FieldProps<L.Style>) {
           {keys.map((k) => (
             <label key={k} className="ed-field"><span className="ed-color-name">{STYLE_NAMES[k] || words(k)}</span>
               <select value={(v[k] as string) || ''} onChange={(e) => put(k, e.target.value)}>
-                <option value="">{DEFAULT_NAMES[k] || 'Default'}</option>
+                <option value="">{(k === 'width' && v.cols) ? `${v.cols}/12 of the row` : (k === 'height' && v.heightPx) ? `${v.heightPx} px` : DEFAULT_NAMES[k] || 'Default'}</option>
                 {(L.STYLE[k] as readonly string[]).map((x) => <option key={x} value={x}>{VALUE_NAMES[x] || words(x)}</option>)}
               </select>
             </label>
           ))}
+          {group === 'Size' && <>{num('cols', 'Width in twelfths', '1–12')}{num('heightPx', 'Height in pixels', '40–2000')}<div className="ed-sub">Or drag the edges of the selected part. Double-click an edge to go back to automatic.</div></>}
         </div>
       ))}
       <Label>Colors</Label>

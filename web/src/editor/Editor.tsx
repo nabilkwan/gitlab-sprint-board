@@ -6,6 +6,7 @@ import '@puckeditor/core/no-external.css';
 import * as L from '../../../shared/layout.ts';
 import { S, ask, emit, saveLayout, stopEditing, toast } from '../store.ts';
 import { config } from './config.tsx';
+import { ResizeOverlay } from './Resize.tsx';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // What would be saved: the editor's page after the server's own checks.
@@ -52,6 +53,7 @@ export function Editor() {
         config={config}
         data={start}
         iframe={{ enabled: false }}
+        overrides={{ componentOverlay: ResizeOverlay }}
         headerTitle="Edit board"
         onChange={(d) => {
           setData(d);

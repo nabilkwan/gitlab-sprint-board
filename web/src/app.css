@@ -212,3 +212,20 @@ html.editing .cols-cell, html.editing .box-items, html.editing .fold-items, html
 .link-btn .btn .lbl { display: inline; }
 .md h3 { font-size: 1.45em; } .md h4 { font-size: 1.2em; } .md h5 { font-size: 1.05em; } .md h6 { font-size: 1em; }
 .tabsbox .blk-body, .fold-box .blk-body { overflow: visible; }
+
+/* ---------- dragged sizes (editor/Resize.tsx): twelfths of the row, and pixels ---------- */
+.part[data-cols] { width: calc(var(--span) / 12 * 100%); max-width: 100%; }
+.grp-row > .part[data-cols] { flex: 0 1 calc(var(--span) / 12 * 100%); width: auto; }
+.grp-grid > .part[data-cols] { width: auto; }
+.part[data-hpx] { height: var(--part-h); }
+.blk[data-hpx] { display: flex; flex-direction: column; }
+@media (max-width: 760px) {
+  .part[data-cols], .grp-row > .part[data-cols] { width: 100%; flex: 1 1 auto; }
+}
+.rz-handle { position: absolute; pointer-events: auto; z-index: 3; touch-action: none; }
+.rz-e { top: 50%; right: -5px; width: 10px; height: 36px; margin-top: -18px; cursor: ew-resize; }
+.rz-s { left: 50%; bottom: -5px; height: 10px; width: 36px; margin-left: -18px; cursor: ns-resize; }
+.rz-se { right: -6px; bottom: -6px; width: 14px; height: 14px; cursor: nwse-resize; }
+.rz-handle::after { content: ''; position: absolute; inset: 2px; border-radius: 4px; background: var(--puck-color-interactive, #8b99ff); box-shadow: 0 0 0 2px var(--puck-color-surface, #11141b); }
+.rz-se::after { border-radius: 50%; }
+.rz-tip { position: absolute; right: 8px; bottom: 8px; pointer-events: none; z-index: 3; padding: 2px 8px; border-radius: 6px; font: 600 12px/1.6 system-ui, sans-serif; background: var(--puck-color-surface-inverse, #e6e9ef); color: var(--puck-color-text-inverse, #0f1115); }

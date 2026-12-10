@@ -7,6 +7,7 @@ import * as L from '../../../shared/layout.ts';
 import { S, ask, emit, saveLayout, stopEditing, toast } from '../store.ts';
 import { config } from './config.tsx';
 import { ResizeOverlay } from './Resize.tsx';
+import { useGroupPick } from './GroupPick.tsx';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // What would be saved: the editor's page after the server's own checks.
@@ -17,6 +18,7 @@ export function Editor() {
   const [data, setData] = useState<Data>(start);
   const [saving, setSaving] = useState(false);
   const dirty = () => !same(asLayout(data), S.layout);
+  useGroupPick();
 
   async function save(d: Data = data) {
     setSaving(true);
@@ -64,6 +66,7 @@ export function Editor() {
         onPublish={(d) => save(d)}
         renderHeaderActions={() => (
           <>
+            <span className="ed-hint">Ctrl+click picks a whole group</span>
             <button type="button" className="btn" onClick={close}>Close</button>
             <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save()}>{saving ? 'Saving…' : 'Save'}</button>
           </>

@@ -12,7 +12,7 @@ import * as F from './fields.tsx';
 import { DesignsField, TemplatesField, ColumnSetsField } from './presets.tsx';
 
 const RENDER: Record<string, ComponentType<any>> = {
-  Group: Top.GroupPart, Header: Top.HeaderPart, FilterBar: Top.FilterBarPart, Brand: Top.BrandPart, Stats: Top.StatsPart,
+  Group: Top.GroupPart, PageMenu: B.PageMenuPart, Header: Top.HeaderPart, FilterBar: Top.FilterBarPart, Brand: Top.BrandPart, Stats: Top.StatsPart,
   NotificationsButton: Top.NotificationsButtonPart, MentionsButton: Top.MentionsButtonPart, BacklogButton: Top.BacklogButtonPart,
   ReviewListButton: Top.ReviewListButtonPart, TrackButton: Top.TrackButtonPart, MenuButton: Top.MenuButtonPart, SyncButton: Top.SyncButtonPart,
   Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
@@ -31,8 +31,9 @@ const LABELS: Record<string, string> = {
   title: 'Title', color: 'Color', unreadOnly: 'Unread only', pendingOnly: 'To do only', days: 'Days ahead', text: 'Text', sub: 'Subtitle', size: 'Size', line: 'Dividing line',
   count: 'How many', widths: 'Widths', c1: 'Area 1', c2: 'Area 2', c3: 'Area 3', c4: 'Area 4', tab1: 'Tab 1 name', tab2: 'Tab 2 name', tab3: 'Tab 3 name', tab4: 'Tab 4 name',
   open: 'Open at first', alt: 'Description (for screen readers)', caption: 'Caption', fit: 'Fit', icon: 'Icon', action: 'When clicked', url: 'Web link (https://…)',
-  phoneTop: 'On phones, show at the top while it has cards', at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones and small tablets, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
+  icons: 'Show icons', phoneTop: 'On phones, show at the top while it has cards', at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones and small tablets, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
 };
+const PAGE_MENU_LOOKS: Record<string, string> = { sidebar: 'Sidebar (stacked)', tabs: 'Tabs (side by side)' };
 const ENUM_NAMES: Record<string, string> = {
   column: 'Stacked', row: 'Side by side', grid: 'Grid', between: 'Spread out', stretch: 'Stretch', xl: 'Extra large',
   equal: 'Equal', wideLeft: 'First one wider', wideRight: 'Last one wider', contain: 'Whole picture', cover: 'Fill the space',
@@ -49,7 +50,7 @@ function fieldFor(type: string, key: string, p: any): Field | null {
   switch (p.kind) {
     case 'text': return { type: 'text', label };
     case 'longText': return { type: 'textarea', label };
-    case 'enum': return { type: 'select', label, options: p.values.map((v: string) => ({ label: key === 'icon' && v === 'none' ? 'No icon' : ENUM_NAMES[v] || F.words(v), value: v })) };
+    case 'enum': return { type: 'select', label, options: p.values.map((v: string) => ({ label: key === 'icon' && v === 'none' ? 'No icon' : key === 'action' && v === 'page' ? 'Open a page of this board' : (type === 'PageMenu' && PAGE_MENU_LOOKS[v]) || ENUM_NAMES[v] || F.words(v), value: v })) };
     case 'bool': return yesNo(label);
     case 'int': return { type: 'number', label: type === 'Group' ? 'Grid columns' : label, min: p.min, max: p.max };
     case 'color': return custom(label, F.ColorField(p.fallback));
@@ -60,6 +61,7 @@ function fieldFor(type: string, key: string, p: any): Field | null {
     case 'cardParts': return custom('Card details', F.CardPartsField);
     case 'links': return custom('Links', F.LinksField);
     case 'columnRef': return custom('Column', F.ColumnRefField);
+    case 'pageRef': return custom('Page', F.PageRefField);
     case 'url': return { type: 'text', label };
     case 'image': return custom('Picture', F.ImageField);
     // Columns go only in the board, and only columns go there.
@@ -80,6 +82,7 @@ function defaultFor(p: any): unknown {
     case 'sources': return L.sourcesOf(null);
     case 'cardParts': return Object.fromEntries(L.CARD_PARTS.map((k) => [k, true]));
     case 'columnRef': return 'review';
+    case 'pageRef': return 'home';
     case 'url': case 'image': return '';
     default: return null;
   }

@@ -1,8 +1,9 @@
 // Building blocks: boxes, columns, tabs and folds that hold other parts, and pictures, buttons and text.
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useGetPuck } from '@puckeditor/core';
+import * as L from '../../../shared/layout.ts';
 import type { Style } from '../../../shared/layout.ts';
-import { S, openDialog, saveNodeProps, syncNow, toast, useStore } from '../store.ts';
+import { S, layoutNow, openDialog, saveNodeProps, syncNow, toast, useStore } from '../store.ts';
 import { N, NotifPanel, setN } from '../notifications.tsx';
 import { copyText, cx, ICONS } from '../lib/util.tsx';
 import { Part, type PuckBits } from './Part.tsx';
@@ -88,14 +89,36 @@ const ACTIONS: Record<string, () => void> = {
   mentions: () => openDialog('mentions'), backlog: () => openDialog('backlog'), reviewList: () => openDialog('list'),
   track: () => openDialog('track'), myBoard: () => openDialog('myboard'), sync: () => syncNow(),
 };
-export function LinkButtonPart({ id, style, puck, label, action, url, look, icon: name }: Base & { label: string; action: string; url: string; look: string; icon: string }) {
+// Links to every page; the one showing is marked. In the editor the links don't move away from the page being edited.
+export function PageMenuPart({ id, style, puck, title, look, icons }: Base & { title: string; look: string; icons: boolean }) {
+  useStore();
+  const pages = L.allPages(layoutNow());
+  const here = L.pageAt(layoutNow(), S.slug).id;
+  return (
+    <Part type="PageMenu" id={id} style={style} puck={puck} as="nav" className={cx('page-menu', `look-${look}`)} label={title || 'Pages'}>
+      {title && <div className="page-menu-title">{title}</div>}
+      <ul>{pages.map((p) => (
+        <li key={p.id}>
+          <a href={p.slug ? `#/${p.slug}` : '#/'} aria-current={p.id === here ? 'page' : undefined} className={cx(p.id === here && 'here')}
+            onClick={(e) => { if (S.editing) e.preventDefault(); }}>
+            {icons && icon(p.icon)}<span>{p.name}</span>
+          </a>
+        </li>
+      ))}</ul>
+    </Part>
+  );
+}
+
+export function LinkButtonPart({ id, style, puck, label, action, url, page, look, icon: name }: Base & { label: string; action: string; url: string; page: string; look: string; icon: string }) {
   useStore();
   const [panel, setPanel] = useState(false);
   const cls = cx('btn', look === 'primary' && 'btn-primary', look === 'ghost' && 'btn-ghost');
   const inner = <>{name !== 'none' && icon(name)}<span className="lbl">{label}</span></>;
   return (
     <Part type="LinkButton" id={id} style={style} puck={puck} as="div" className="link-btn">
-      {action === 'link'
+      {action === 'page'
+        ? <a className={cls} href={(() => { const to = L.allPages(layoutNow()).find((p) => p.id === page); return to?.slug ? `#/${to.slug}` : '#/'; })()} onClick={(e) => { if (S.editing) e.preventDefault(); }}>{inner}</a>
+        : action === 'link'
         ? (url && !S.editing ? <a className={cls} href={url} target="_blank" rel="noopener noreferrer">{inner}</a> : <span className={cls} title={url ? undefined : 'Add a link in Edit board'}>{inner}</span>)
         : <button type="button" className={cls} onClick={(e) => {
           e.stopPropagation();

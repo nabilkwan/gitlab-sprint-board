@@ -2,7 +2,7 @@
 // what the board tracks, card details, links, colors and each part's design.
 import { useState, type ReactNode } from 'react';
 import * as L from '../../../shared/layout.ts';
-import { columnMeta } from '../store.ts';
+import { columnMeta, layoutNow } from '../store.ts';
 import { cx } from '../lib/util.tsx';
 
 type FieldProps<T> = { value: T; onChange: (v: T) => void; readOnly?: boolean; field?: { label?: string } };
@@ -145,6 +145,16 @@ export function LinksField({ value = [], onChange }: FieldProps<{ title: string;
       <div className="ed-sub">Only http and https addresses are kept.</div>
       {value.length < 30 && <button type="button" className="btn btn-sm ed-cond-add" onClick={() => onChange([...value, { title: '', url: '' }])}>+ Add link</button>}
     </div>
+  );
+}
+
+// One of the board's pages, by id (the address can change when a page is renamed).
+export function PageRefField({ value, onChange }: FieldProps<string>) {
+  const pages = L.allPages(layoutNow());
+  return (
+    <label className="ed-field"><span className="ed-color-name">Page</span>
+      <select value={pages.some((p) => p.id === value) ? value : 'home'} onChange={(e) => onChange(e.target.value)}>{pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+    </label>
   );
 }
 

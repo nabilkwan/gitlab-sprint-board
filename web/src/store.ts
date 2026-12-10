@@ -13,11 +13,24 @@ export type DialogName = 'track' | 'list' | 'backlog' | 'mentions' | 'myboard' |
 
 const saved = (key: string, fallback: string) => localStorage.getItem(key) ?? fallback;
 
+export function slugFromHash(): string {
+  const m = location.hash.match(/^#\/([a-z0-9-]*)/);
+  return m ? m[1] : '';
+}
+export function goToPage(slug: string) {
+  location.hash = slug ? `#/${slug}` : '#/';
+}
+export const currentPage = (): L.SitePage => L.pageAt(layoutNow(), S.slug);
+
 export const S = {
   board: null as any,
   // The saved page, and while editing, the page as it is in the editor.
   layout: L.defaultLayout() as L.Layout,
   draft: null as L.Layout | null,
+  // Which page is showing: the part of the address after #/ ('' is the home page).
+  slug: slugFromHash(),
+  // While editing, the id of the page in the editor.
+  editPageId: 'home',
   editing: false,
   loading: false,
   failures: 0,
@@ -316,7 +329,7 @@ export async function saveLayout(layout: L.Layout) {
 export async function saveNodeProps(id: string, props: Record<string, unknown>) {
   const layout: L.Layout = JSON.parse(JSON.stringify(S.layout));
   let found = false;
-  L.walk(layout.page.content, (n) => { if (n.props.id === id) { Object.assign(n.props, props); found = true; } });
+  L.walkSite(layout, (n) => { if (n.props.id === id) { Object.assign(n.props, props); found = true; } });
   if (!found) return;
   const saved = await api('/api/layout', { layout });
   if (!S.editing) S.layout = L.sanitize(saved.layout);

@@ -72,7 +72,7 @@ export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProp
   const lanesRef = useRef<HTMLDivElement>(null);
   const flip = useRef<Map<string, number> | null>(null);
   const swipe = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const firstBoard = (() => { let hit = ''; L.walk(layoutNow().page.content, (n) => { if (!hit && n.type === 'Board') hit = n.props.id; }); return hit; })();
+  const firstBoard = (() => { let hit = ''; L.walkSite(layoutNow(), (n) => { if (!hit && n.type === 'Board') hit = n.props.id; }); return hit; })();
   const saved = byCol.tray?.length && !S.editing ? [...ids, 'tray'] : ids;
   if (!saved.includes(S.laneTab || '')) S.laneTab = saved[0] || null;
 

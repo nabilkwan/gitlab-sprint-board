@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react';
 import { useGetPuck } from '@puckeditor/core';
 import * as L from '../../../shared/layout.ts';
-import { sure } from '../store.ts';
+import { S, layoutNow, sure } from '../store.ts';
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -20,15 +20,8 @@ function usePage() {
 export function TemplatesField() {
   const edit = usePage();
   const use = async (key: string) => {
-    if (!(await sure(`Start from "${L.TEMPLATES[key].name}"?`, 'Your page is replaced with this one. The board keeps its columns, tracking and rules. Nothing is saved until you press Save.', 'Use it'))) return;
-    edit((data) => {
-      let board: L.Node | null = null;
-      L.walk(data.content, (n) => { if (!board && n.type === 'Board') board = n; });
-      const fresh = L.defaultLayout(key).page.content;
-      // The board's own settings carry over, so a new layout doesn't lose your columns.
-      if (board) L.walk(fresh, (n) => { if (n.type === 'Board') Object.assign(n.props, { ...(board as L.Node).props, style: n.props.style }); });
-      data.content = fresh;
-    });
+    if (!(await sure(`Start from "${L.TEMPLATES[key].name}"?`, 'This page is replaced with this one. The board keeps its columns, tracking and rules, and stays on its own page if it is on another one. Nothing is saved until you press Save.', 'Use it'))) return;
+    edit((data) => { data.content = L.fitTemplate(layoutNow(), S.editPageId, L.defaultLayout(key).page.content); });
   };
   return (
     <div className="ed-library">

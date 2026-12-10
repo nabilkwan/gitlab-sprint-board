@@ -180,6 +180,7 @@ type PropSpec =
   | { kind: 'int'; min: number; max: number; fallback: number }
   | { kind: 'color'; fallback: string }
   | { kind: 'columnRef' }
+  | { kind: 'pageRef' }
   | { kind: 'statuses' }
   | { kind: 'conditions' }
   | { kind: 'rules' }
@@ -191,7 +192,8 @@ type PropSpec =
   | { kind: 'slot'; allow?: readonly string[] };
 
 export type Kind = 'layout' | 'basic' | 'top' | 'filter' | 'board' | 'info';
-export type ComponentSpec = { name: string; about: string; kind: Kind; props: Record<string, PropSpec>; max?: number };
+// max counts per page; site: the limit is for the whole site instead (one board decides where every card goes).
+export type ComponentSpec = { name: string; about: string; kind: Kind; props: Record<string, PropSpec>; max?: number; site?: boolean };
 
 const label = (fallback: string): PropSpec => ({ kind: 'text', max: 30, fallback });
 const button = (name: string, about: string, text: string): ComponentSpec => ({ name, about, kind: 'top', props: { label: label(text), showLabel: { kind: 'bool', fallback: true } } });
@@ -206,7 +208,7 @@ export const isImageLink = (v: unknown): boolean => typeof v === 'string' && v.t
 export const IMAGE_MAX = 40_000;
 export const IMAGE_BUDGET = 48_000;
 // What a button can do: open a web link, or one of the board's own panels.
-export const BUTTON_ACTIONS = ['link', 'notifications', 'mentions', 'backlog', 'reviewList', 'track', 'myBoard', 'sync'] as const;
+export const BUTTON_ACTIONS = ['link', 'page', 'notifications', 'mentions', 'backlog', 'reviewList', 'track', 'myBoard', 'sync'] as const;
 const slot: PropSpec = { kind: 'slot' };
 const tabLabel = (n: number): PropSpec => ({ kind: 'text', max: 30, fallback: `Tab ${n}` });
 const block = (name: string, about: string, props: Record<string, PropSpec>): ComponentSpec => ({ name, about, kind: 'basic', props });
@@ -235,6 +237,10 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
       left: slot, right: slot,
     },
   },
+  PageMenu: {
+    name: 'Page menu', about: 'Links to every page of your board, with the page you are on marked. As a sidebar or as tabs.', kind: 'layout',
+    props: { title: { kind: 'text', max: 40 }, look: { kind: 'enum', values: ['sidebar', 'tabs'] }, icons: { kind: 'bool', fallback: true } },
+  },
   Box: block('Box', 'A card or panel that holds other parts, with an optional title.', { title: sectionTitle, items: slot }),
   Columns: block('Columns', 'Two to four columns side by side, each holding its own parts.', {
     count: { kind: 'enum', values: ['2', '3', '4'] }, widths: { kind: 'enum', values: ['equal', 'wideLeft', 'wideRight'] }, c1: slot, c2: slot, c3: slot, c4: slot,
@@ -247,8 +253,8 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
     src: { kind: 'image' }, alt: { kind: 'text', max: 120 }, caption: { kind: 'text', max: 120 }, fit: { kind: 'enum', values: ['contain', 'cover'] },
   }),
   Icon: block('Icon', 'An icon, with an optional label.', { icon: { kind: 'enum', values: ICON_NAMES }, label: { kind: 'text', max: 40 }, size: { kind: 'enum', values: ['medium', 'small', 'large'] }, color: { kind: 'color', fallback: DEFAULT_ACCENT } }),
-  LinkButton: block('Button', 'Opens a web link, or one of the board\'s panels.', {
-    label: { kind: 'text', max: 40, fallback: 'Open' }, action: { kind: 'enum', values: BUTTON_ACTIONS }, url: { kind: 'url' },
+  LinkButton: block('Button', 'Opens a web link, another page of your board, or one of the board\'s panels.', {
+    label: { kind: 'text', max: 40, fallback: 'Open' }, action: { kind: 'enum', values: BUTTON_ACTIONS }, url: { kind: 'url' }, page: { kind: 'pageRef' },
     look: { kind: 'enum', values: ['primary', 'plain', 'ghost'] }, icon: { kind: 'enum', values: ['none', ...ICON_NAMES] },
   }),
   Badge: block('Badge', 'A small coloured tag.', { text: { kind: 'text', max: 30, fallback: 'New' }, color: { kind: 'color', fallback: DEFAULT_ACCENT } }),
@@ -281,7 +287,7 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
   DoneToggle: { name: 'Show done', about: 'Shows or hides finished cards.', kind: 'filter', props: { label: label('Done') } },
   HiddenToggle: { name: 'Show hidden', about: 'Shows or hides cards you hid.', kind: 'filter', props: { label: label('Hidden') } },
   Board: {
-    name: 'Board', about: 'Your columns of work items and MRs.', kind: 'board', max: 1,
+    name: 'Board', about: 'Your columns of work items and MRs. One board for the whole site: it decides where every card goes.', kind: 'board', max: 1, site: true,
     props: {
       tabs: { kind: 'bool', fallback: true },
       card: { kind: 'cardParts' },
@@ -317,7 +323,10 @@ export type ComponentType = keyof typeof COMPONENTS;
 
 export type Node = { type: string; props: Obj & { id: string; style: Style } };
 export type Page = { root: { props: Look }; content: Node[] };
-export type Layout = { v: 3; page: Page };
+// The home page is layout.page, at the board's own address; other pages are in layout.pages, at #/<slug>.
+export type SitePage = { id: string; name: string; slug: string; icon: string; page: Page };
+export type Layout = { v: 4; home: { name: string; icon: string }; page: Page; pages: SitePage[] };
+export const MAX_PAGES = 12;
 
 const MAX_NODES = 250;
 const MAX_DEPTH = 10;
@@ -327,24 +336,28 @@ const ID = /^[A-Za-z][\w-]{0,79}$/;
 // put back if it went missing, so the editor can always be reached.
 export function sanitize(input: unknown): Layout {
   const src = isObj(input) ? input : {};
-  const pageIn = isObj(src.page) && Array.isArray(src.page.content) ? (src.page as Obj & { content: unknown[] }) : null;
+  const isPage = (p: unknown): p is Obj & { content: unknown[] } => isObj(p) && Array.isArray(p.content);
+  const pageIn = isPage(src.page) ? src.page : null;
   if (!pageIn) return defaultLayout();
   const seen = new Set<string>();
-  const count: Record<string, number> = {};
+  const siteCount: Record<string, number> = {};
+  let count: Record<string, number> = {};
   let total = 0;
   let imageBytes = 0;
   const pending: { props: Obj; key: string; spec: Extract<PropSpec, { kind: 'columnRef' }> }[] = [];
+  const pageRefs: { props: Obj; key: string }[] = [];
 
   function node(n: unknown, depth: number, allow?: readonly string[]): Node | null {
     if (!isObj(n) || typeof n.type !== 'string' || !Object.hasOwn(COMPONENTS, n.type) || !isObj(n.props)) return null;
     const spec = COMPONENTS[n.type];
     if (allow ? !allow.includes(n.type) : n.type === 'Column') return null;
-    if (spec.max && (count[n.type] || 0) >= spec.max) return null;
+    const counts = spec.site ? siteCount : count;
+    if (spec.max && (counts[n.type] || 0) >= spec.max) return null;
     const id = n.props.id;
     if (typeof id !== 'string' || !ID.test(id) || seen.has(id) || total >= MAX_NODES || depth > MAX_DEPTH) return null;
     seen.add(id);
     total++;
-    count[n.type] = (count[n.type] || 0) + 1;
+    counts[n.type] = (counts[n.type] || 0) + 1;
     const props: Obj = { id, style: style(n.props.style) };
     for (const [key, p] of Object.entries(spec.props)) {
       const v = n.props[key];
@@ -371,24 +384,58 @@ export function sanitize(input: unknown): Layout {
           break;
         }
         case 'columnRef': props[key] = typeof v === 'string' ? v : ''; pending.push({ props, key, spec: p }); break;
+        case 'pageRef': props[key] = typeof v === 'string' ? v : 'home'; pageRefs.push({ props, key }); break;
         case 'slot': props[key] = (Array.isArray(v) ? v.slice(0, 60) : []).map((c) => node(c, depth + 1, p.allow)).filter((c): c is Node => !!c); break;
       }
     }
     return { type: n.type, props: props as Node['props'] };
   }
+  // Limits on parts count per page, except site-wide ones; ids are unique across the site.
+  function contentOf(p: Obj & { content: unknown[] }): Node[] {
+    count = {};
+    total = 0;
+    return p.content.slice(0, 80).map((n) => node(n, 0)).filter((n): n is Node => !!n);
+  }
 
-  const content = pageIn.content.slice(0, 80).map((n) => node(n, 0)).filter((n): n is Node => !!n);
-  const layout: Layout = { v: 3, page: { root: { props: look(isObj(pageIn.root) ? pageIn.root.props : null) }, content } };
+  const siteLook = look(isObj(pageIn.root) ? pageIn.root.props : null);
+  const home: Page = { root: { props: siteLook }, content: contentOf(pageIn) };
+  const homeIn = isObj(src.home) ? src.home : {};
+  const pages: SitePage[] = [];
+  const pageIds = new Set(['home']);
+  const slugs = new Set(['']);
+  for (const p of (Array.isArray(src.pages) ? src.pages : []).slice(0, 40)) {
+    if (pages.length >= MAX_PAGES) break;
+    if (!isObj(p) || typeof p.id !== 'string' || !ID.test(p.id) || pageIds.has(p.id) || !isPage(p.page)) continue;
+    pageIds.add(p.id);
+    const name = text(p.name, 40) || `Page ${pages.length + 1}`;
+    const slug = uniqueSlug(slugify(typeof p.slug === 'string' && p.slug.trim() ? p.slug : name) || `page-${pages.length + 1}`, slugs);
+    pages.push({ id: p.id, name, slug, icon: pick(p.icon, ICON_NAMES, 'folder'), page: { root: { props: { ...siteLook } }, content: contentOf(p.page) } });
+  }
+  const layout: Layout = { v: 4, home: { name: text(homeIn.name, 40) || 'Home', icon: pick(homeIn.icon, ICON_NAMES, 'home') }, page: home, pages };
+
   // A review list points at a column of the board; one that no longer exists falls back to Review or the first column.
   const ids = new Set(columnsOf(layout).map((c) => c.id));
   for (const { props, key } of pending) if (!ids.has(props[key] as string) && props[key] !== 'urgent') props[key] = ids.has('review') ? 'review' : [...ids][0] || 'urgent';
-  if (!count.MenuButton) {
-    const header = content.find((n) => n.type === 'Header');
-    const menu = { type: 'MenuButton', props: { id: freshId('MenuButton', seen), style: {}, label: 'My board', showLabel: true } };
-    if (header) (header.props.items as Node[]).push(menu as Node);
-    else content.unshift({ type: 'Header', props: { id: freshId('Header', seen), style: {}, sticky: true, items: [menu] } });
-  }
+  for (const { props, key } of pageRefs) if (!pageIds.has(props[key] as string)) props[key] = 'home';
+  for (const p of allPages(layout)) ensureMenu(p.page.content, seen);
   return layout;
+}
+// Every page keeps a My board button, so the editor can always be reached.
+function ensureMenu(content: Node[], seen: Set<string>): void {
+  let has = false;
+  walk(content, (n) => { if (n.type === 'MenuButton') has = true; });
+  if (has) return;
+  const menu = { type: 'MenuButton', props: { id: freshId('MenuButton', seen), style: {}, label: 'My board', showLabel: true } } as Node;
+  const header = content.find((n) => n.type === 'Header');
+  if (header) (header.props.items as Node[]).push(menu);
+  else content.unshift({ type: 'Header', props: { id: freshId('Header', seen), style: {}, sticky: true, items: [menu] } } as Node);
+}
+export const slugify = (v: string): string => v.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+function uniqueSlug(base: string, taken: Set<string>): string {
+  let slug = base;
+  for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
+  taken.add(slug);
+  return slug;
 }
 function freshId(type: string, taken: Set<string>): string {
   let i = 1;
@@ -406,11 +453,85 @@ export function walk(nodes: Node[], fn: (n: Node) => void): void {
     for (const [key, p] of Object.entries(COMPONENTS[n.type]?.props || {})) if (p.kind === 'slot') walk((n.props[key] as Node[]) || [], fn);
   }
 }
+// Every page in order, the home page first.
+export function allPages(layout: Layout): SitePage[] {
+  return [{ id: 'home', name: layout.home?.name || 'Home', slug: '', icon: layout.home?.icon || 'home', page: layout.page }, ...(layout.pages || [])];
+}
+// Every part on every page.
+export function walkSite(layout: Layout, fn: (n: Node, page: SitePage) => void): void {
+  for (const p of allPages(layout)) walk(p.page.content, (n) => fn(n, p));
+}
+export const pageAt = (layout: Layout, slug: string): SitePage => allPages(layout).find((p) => p.slug === slug) || allPages(layout)[0];
 const find = (layout: Layout, type: string): Node | null => {
   let hit: Node | null = null;
-  walk(layout.page.content, (n) => { if (!hit && n.type === type) hit = n; });
+  walkSite(layout, (n) => { if (!hit && n.type === type) hit = n; });
   return hit;
 };
+
+// A new page: a copy of the home page's top bar (so the menu and My board stay in reach) and a heading.
+export function newPage(layout: Layout, name: string): SitePage {
+  const taken = new Set<string>();
+  walkSite(layout, (n) => taken.add(n.props.id));
+  const pageIds = new Set(allPages(layout).map((p) => p.id));
+  let id = '';
+  for (let i = 1; !id || pageIds.has(id); i++) id = `page-${i}`;
+  const slugs = new Set(allPages(layout).map((p) => p.slug));
+  const content: Node[] = [];
+  for (const type of ['Header', 'PageMenu']) {
+    const top = layout.page.content.find((n) => n.type === type);
+    if (top) content.push(reId(clone(top), taken));
+  }
+  const heading = { type: 'Heading', props: { id: freshId('Heading', taken), style: {}, text: name || 'New page', sub: '', size: 'large' } } as Node;
+  content.push({ type: 'Group', props: { id: freshId('Group', taken), style: { padding: 'normal' }, direction: 'column', gap: 'normal', items: [heading] } } as Node);
+  ensureMenu(content, taken);
+  const fresh: SitePage = { id, name: name || 'New page', slug: uniqueSlug(slugify(name) || id, slugs), icon: 'folder', page: { root: { props: { ...layout.page.root.props } }, content } };
+  // Through the checks once, so every part has all its settings.
+  return sanitize({ ...layout, pages: [...(layout.pages || []), fresh] }).pages.at(-1) as SitePage;
+}
+
+// Adds a page. The first time, a page menu goes under the home page's top bar too, so the new page can be reached.
+export function addPage(layout: Layout, name: string): { layout: Layout; page: SitePage } {
+  const next = clone(layout);
+  if (!find(next, 'PageMenu')) {
+    const taken = new Set<string>();
+    walkSite(next, (n) => taken.add(n.props.id));
+    const menu = { type: 'PageMenu', props: { id: freshId('PageMenu', taken), style: {}, title: '', look: 'tabs', icons: true } } as Node;
+    const at = next.page.content.findIndex((n) => n.type === 'Header');
+    next.page.content.splice(at + 1, 0, menu);
+  }
+  next.pages.push(newPage(next, name));
+  const out = sanitize(next);
+  return { layout: out, page: out.pages.at(-1) as SitePage };
+}
+// A template's parts made ready for one page: the site's one board stays where it is (and keeps its settings when
+// it is on this page), and no id clashes with another page. Column ids are kept: built-in ones decide where cards go.
+export function fitTemplate(layout: Layout, pageId: string, content: Node[]): Node[] {
+  const out = clone(content);
+  let board: Node | null = null;
+  let boardHere = false;
+  for (const p of allPages(layout)) walk(p.page.content, (n) => { if (!board && n.type === 'Board') { board = n; boardHere = p.id === pageId; } });
+  const strip = (list: Node[]): Node[] => list.filter((n) => n.type !== 'Board').map((n) => {
+    for (const [key, sp] of Object.entries(COMPONENTS[n.type]?.props || {})) if (sp.kind === 'slot') n.props[key] = strip((n.props[key] as Node[]) || []);
+    return n;
+  });
+  const fitted = board && !boardHere ? strip(out) : out;
+  if (board && boardHere) walk(fitted, (n) => { if (n.type === 'Board') Object.assign(n.props, { ...clone((board as Node).props), style: n.props.style }); });
+  const taken = new Set<string>();
+  for (const p of allPages(layout)) if (p.id !== pageId) walk(p.page.content, (n) => taken.add(n.props.id));
+  const columnIds = new Set<string>();
+  walk(fitted, (n) => { if (n.type === 'Column') columnIds.add(n.props.id); });
+  walk(fitted, (n) => {
+    if (n.type === 'Column') return;
+    if (taken.has(n.props.id) || columnIds.has(n.props.id)) n.props.id = freshId(n.type, taken);
+    else taken.add(n.props.id);
+  });
+  return fitted;
+}
+// The same parts with ids not used anywhere on the site.
+export function reId(n: Node, taken: Set<string>): Node {
+  walk([n], (c) => { c.props.id = freshId(c.type, taken); });
+  return n;
+}
 // The board's columns in order. No board means no columns: every card is "Not in a column".
 export function columnsOf(layout: Layout): ColumnProps[] {
   const board = find(layout, 'Board');
@@ -509,6 +630,12 @@ export const TEMPLATES: Record<string, { name: string; about: string; content: (
       n('Group', { direction: 'row', gap: 'normal', align: 'center', justify: 'between', items: [n('Heading', { text: 'This sprint', size: 'large' }), n('Counters')] }),
       urgent(),
       board(),
+    ])],
+  },
+  app: {
+    name: 'App with page sidebar', about: 'A page menu down the left side, and the urgent row and board beside it. Add pages in Pages.',
+    content: () => [topBar(), filterBar(), main([
+      n('Split', { at: 16, line: true, gap: 'normal', scroll: 'each', phoneFirst: 'left', left: [n('PageMenu', { title: 'Pages', look: 'sidebar', icons: true })], right: [urgent(), board()] }),
     ])],
   },
   sidebar: {

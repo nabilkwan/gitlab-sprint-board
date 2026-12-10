@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { Render } from '@puckeditor/core';
 import * as L from '../../shared/layout.ts';
-import { S, closeDrawer, columnMeta, layoutNow, load, openDialog, set, useStore } from './store.ts';
+import { S, closeDrawer, columnMeta, layoutNow, load, openDialog, set, slugFromHash, useStore } from './store.ts';
 import { N, NotifPopups, setN } from './notifications.tsx';
 import { config } from './editor/config.tsx';
 import { Editor } from './editor/Editor.tsx';
@@ -56,13 +56,23 @@ function useKeys() {
   }, []);
 }
 
+// The address picks the page: #/reviews shows the page with that address, anything else the home page.
+function usePageAddress() {
+  useEffect(() => {
+    const follow = () => { set({ slug: slugFromHash() }); document.querySelector('.page-root')?.scrollTo(0, 0); };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+}
+
 export function App() {
   useStore();
   useColors();
   useKeys();
+  usePageAddress();
   return (
     <>
-      {S.editing ? <Editor /> : <Render config={config} data={S.layout.page as any} />}
+      {S.editing ? <Editor /> : <Render key={S.slug} config={config} data={L.pageAt(S.layout, S.slug).page as any} />}
       <Drawer />
       <Dialogs />
       <NotifPopups />

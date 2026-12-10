@@ -1,30 +1,85 @@
-// Editing the page in place: the page itself sits in the middle, the parts you can add on the left and the
-// selected part's settings on the right. Nothing is saved until Save.
-import { useEffect, useState } from 'react';
+// Editing the board in place: the page itself sits in the middle, the parts you can add on the left and the
+// selected part's settings on the right. A board can have several pages; one is edited at a time, and switching
+// keeps every page's changes. Nothing is saved until Save.
+import { useEffect, useRef, useState } from 'react';
 import { Puck, type Data } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
 import * as L from '../../../shared/layout.ts';
-import { S, ask, emit, saveLayout, stopEditing, toast } from '../store.ts';
+import { S, ask, emit, goToPage, saveLayout, stopEditing, toast } from '../store.ts';
 import { config } from './config.tsx';
 import { ResizeOverlay } from './Resize.tsx';
 import { useGroupPick } from './GroupPick.tsx';
+import { PagesPanel } from './Pages.tsx';
 
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-// What would be saved: the editor's page after the server's own checks.
-const asLayout = (data: Data): L.Layout => L.sanitize({ v: 3, page: data });
+
+// The site with one page's editor data in it. A design change on any page is the site's design.
+function withPage(site: L.Layout, pageId: string, data: Data): L.Layout {
+  const out = clone(site);
+  const page = clone(data) as unknown as L.Page;
+  if (pageId === 'home') out.page = page;
+  else { const p = out.pages.find((x) => x.id === pageId); if (p) p.page = page; }
+  out.page.root.props = clone(page.root.props);
+  return out;
+}
+const pageData = (site: L.Layout, id: string): Data => clone((L.allPages(site).find((p) => p.id === id) || L.allPages(site)[0]).page) as unknown as Data;
 
 export function Editor() {
-  const [start] = useState(() => JSON.parse(JSON.stringify(S.layout.page)) as Data);
-  const [data, setData] = useState<Data>(start);
+  const [first] = useState(() => ({ site: clone(S.layout), id: L.pageAt(S.layout, S.slug).id }));
+  const site = useRef<L.Layout>(first.site);
+  const [pageId, setPageId] = useState(first.id);
+  const [data, setDataState] = useState<Data>(() => pageData(first.site, first.id));
+  // The latest parts of the page in the editor, for changes that happen before React draws again.
+  const latest = useRef<Data>(data);
+  const setData = (d: Data) => { latest.current = d; setDataState(d); };
+  // Bumped when the Pages panel changes the page being edited, so Puck loads it again.
+  const [version, setVersion] = useState(0);
+  const [pagesOpen, setPagesOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const dirty = () => !same(asLayout(data), S.layout);
+  // What would be saved: every page after the server's own checks.
+  const checked = (d: Data = latest.current, id = pageId) => L.sanitize(withPage(site.current, id, d));
+  const dirty = () => !same(checked(), S.layout);
   useGroupPick();
 
-  async function save(d: Data = data) {
+  // The board, lists and page menus follow the editor, before anything is saved.
+  function publish(next: L.Layout, id: string) {
+    S.draft = next;
+    S.editPageId = id;
+    emit();
+  }
+  useEffect(() => { publish(checked(), pageId); }, []);
+
+  function openPage(id: string) {
+    const next = checked();
+    site.current = next;
+    const target = L.allPages(next).find((p) => p.id === id) || L.allPages(next)[0];
+    setData(pageData(next, target.id));
+    setPageId(target.id);
+    publish(next, target.id);
+    goToPage(target.slug);
+  }
+  // The Pages panel changed the page list; the page being edited keeps its unsaved parts.
+  // The panel worked on the site with this page's latest parts, so its result replaces them.
+  function changePages(next: L.Layout) {
+    const before = JSON.stringify(latest.current.content);
+    site.current = L.sanitize(next);
+    const here = L.allPages(site.current).find((p) => p.id === pageId);
+    if (here) {
+      setData(pageData(site.current, pageId));
+      if (JSON.stringify(here.page.content) !== before) setVersion((v) => v + 1);
+      if (S.slug !== here.slug) goToPage(here.slug);
+    }
+    publish(site.current, pageId);
+  }
+
+  async function save(d: Data = latest.current) {
     setSaving(true);
     try {
-      await saveLayout(asLayout(d));
+      const layout = checked(d);
+      await saveLayout(layout);
       stopEditing();
+      goToPage(L.allPages(layout).find((p) => p.id === pageId)?.slug || '');
       toast('Board saved');
     } catch (e: any) {
       toast(`Couldn't save: ${e.message}`, true);
@@ -35,7 +90,7 @@ export function Editor() {
   async function close() {
     if (!dirty()) return stopEditing();
     const choice = await ask({
-      title: 'Save your changes?', text: "You changed this page. If you don't save, the changes are lost.",
+      title: 'Save your changes?', text: "You changed this board. If you don't save, the changes are lost.",
       actions: [{ key: 'keep', label: 'Keep editing' }, { key: 'discard', label: "Don't save", kind: 'danger' }, { key: 'save', label: 'Save', kind: 'primary' }],
     });
     if (choice === 'save') save();
@@ -49,29 +104,37 @@ export function Editor() {
     return () => window.removeEventListener('beforeunload', warn);
   });
 
+  const pages = L.allPages(site.current);
   return (
     <div className="editor-shell">
       <Puck
+        key={`${pageId}-${version}`}
         config={config}
-        data={start}
+        data={data}
         iframe={{ enabled: false }}
         overrides={{ componentOverlay: ResizeOverlay }}
         headerTitle="Edit board"
         onChange={(d) => {
           setData(d);
-          // The board and its lists follow the page being edited, before it is saved.
-          S.draft = asLayout(d);
-          emit();
+          publish(checked(d), pageId);
         }}
         onPublish={(d) => save(d)}
         renderHeaderActions={() => (
           <>
             <span className="ed-hint">Ctrl+click picks a whole group</span>
+            <label className="ed-page-pick">
+              <span className="sr-only">Page</span>
+              <select value={pageId} aria-label="Page being edited" onChange={(e) => openPage(e.target.value)}>
+                {pages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.slug ? '' : ' (home)'}</option>)}
+              </select>
+            </label>
+            <button type="button" className="btn" aria-expanded={pagesOpen} onClick={() => setPagesOpen(!pagesOpen)}>Pages</button>
             <button type="button" className="btn" onClick={close}>Close</button>
             <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save()}>{saving ? 'Saving…' : 'Save'}</button>
           </>
         )}
       />
+      {pagesOpen && <PagesPanel site={checked()} current={pageId} onChange={changePages} onOpen={openPage} onClose={() => setPagesOpen(false)} />}
     </div>
   );
 }

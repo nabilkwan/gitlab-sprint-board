@@ -10,6 +10,7 @@ import { config } from './config.tsx';
 import { ResizeOverlay } from './Resize.tsx';
 import { useGroupPick } from './GroupPick.tsx';
 import { PagesPanel } from './Pages.tsx';
+import { browserZone } from './fields.tsx';
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -76,7 +77,9 @@ export function Editor() {
   async function save(d: Data = latest.current) {
     setSaving(true);
     try {
-      const layout = checked(d);
+      let layout = checked(d);
+      // A board saved without a time zone takes this browser's, so "today" is the person's own day.
+      if (!layout.page.root.props.timeZone) layout = L.sanitize({ ...layout, page: { ...layout.page, root: { props: { ...layout.page.root.props, timeZone: browserZone() } } } });
       await saveLayout(layout);
       stopEditing();
       goToPage(L.allPages(layout).find((p) => p.id === pageId)?.slug || '');

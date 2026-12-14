@@ -8,6 +8,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { gitlabUrl, createSend, readBody, LAYOUT_MAX } = require('./http');
 const Layout = require('./shared/layout.ts');
+const History = require('./history');
 
 function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TOKEN': TOKEN }), store, log = console.log, logError = console.error, onUnauthorized = () => {}, checkRedirect = async () => {} }) {
   const WEB = gitlabUrl(CONFIG);
@@ -29,6 +30,18 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   if (state.layout) state.layout = Layout.sanitize(state.layout);
   function saveState() {
     if (!stopped) store.save(state);
+  }
+  // Stores without a place for history keep it only while the board runs.
+  let history = History.clean(store.loadHistory?.() ?? null);
+  function recordHistory(cards) {
+    try {
+      const r = History.record(history, cards, state.layout || Layout.defaultLayout());
+      if (!r.changed) return;
+      history = r.history;
+      if (!stopped) store.saveHistory?.(history);
+    } catch (e) {
+      logError('History not recorded:', e.message);
+    }
   }
   function toggleIn(list, value, on) {
     const set = new Set(list);
@@ -696,7 +709,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     if (!force && boardCache && Date.now() - boardCache.at < BOARD_TTL_MS) return boardCache.data;
     if (!boardPromise) {
       boardPromise = buildBoard()
-        .then((data) => { boardCache = { at: Date.now(), data }; return data; })
+        .then((data) => { boardCache = { at: Date.now(), data }; recordHistory(data.cards); return data; })
         .finally(() => { boardPromise = null; });
     }
     return boardPromise;
@@ -1095,6 +1108,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       if (url.searchParams.get('refresh') === '1' && Date.now() - lastSync > 3000) { lastSync = Date.now(); await refreshAll('sync'); }
       return send(res, 200, { ...await getBoard(false), layout: state.layout || null });
     }
+    if (req.method === 'GET' && p === '/api/history') return send(res, 200, { timeZone: Layout.timeZoneOf(state.layout), ...history });
     if (req.method === 'GET' && p === '/api/events') return openEvents(req, res);
     if (req.method === 'GET' && p === '/api/live') return send(res, 200, live ? live.status() : { connected: false, disabled: true });
     if (req.method === 'GET' && p === '/api/notifications') return send(res, 200, await getNotifications(url.searchParams.get('refresh') === '1'));
@@ -1166,6 +1180,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
             c.manual = b.column !== null;
             c.backlog = inBacklog(c);
           }
+          recordHistory(boardCache.data.cards);
         }
         break;
       case '/api/split':

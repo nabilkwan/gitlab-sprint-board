@@ -34,7 +34,8 @@ export function TemplatesField() {
 
 export function DesignsField() {
   const edit = usePage();
-  const base = L.defaultLayout().page.root.props;
+  // A design changes the look only, never the time zone.
+  const { timeZone: _tz, ...base } = L.defaultLayout().page.root.props;
   return (
     <div className="ed-designs">
       {Object.entries(L.DESIGNS).map(([k, d]) => {

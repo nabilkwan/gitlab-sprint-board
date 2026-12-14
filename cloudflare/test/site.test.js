@@ -154,6 +154,9 @@ test('saved data is encrypted', async (t) => {
   const script = (await a.get('/')).data.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
   assert.ok(script, 'built page links its script');
   assert.equal((await a.get(script)).status, 200);
+  // History names cards by project, so the check of the disk below covers it too; it is never exported.
+  assert.deepEqual(Object.values((await a.get('/api/history')).data.cards).map((m) => m.at(-1)[0]), ['review']);
+  assert.doesNotMatch(JSON.stringify((await a.get('/api/hub/world')).data), /history/);
   await sleep(1000);
   site.stop();
   await sleep(500);

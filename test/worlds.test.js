@@ -161,3 +161,30 @@ test('the upload proxy refuses ".." as a project', async (t) => {
   await login(a, 'fake-alice-token');
   assert.equal((await a.get(`/api/upload/x%2F..%2Fy/${'a'.repeat(32)}/x.png`)).status, 400);
 });
+
+test('each person keeps their own history across a restart, and it is not exported', async (t) => {
+  const gitlab = await fakeGitlab(people());
+  t.after(gitlab.close);
+  const config = { gitlabs: [gitlab.url] };
+  const h = await startHub(t, { config });
+  const a = await h.founder();
+  await login(a, 'fake-alice-token');
+  const b = await h.admit('b', a);
+  await login(b, 'fake-bob-token');
+  await a.get('/api/board');
+  await b.get('/api/board');
+  // Saving goes through the world's thread; wait for it to reach the disk.
+  const files = () => fs.readdirSync(h.dir, { recursive: true }).filter((f) => f.endsWith('history.json'));
+  for (let i = 0; i < 50 && files().length < 2; i++) await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(files().length, 2);
+  const mine = (await a.get('/api/history')).data;
+  assert.deepEqual(mine.days[0].counts, { notStarted: 1 });
+  assert.deepEqual(Object.keys(mine.cards), ['i:demo/app#1']);
+  const exported = (await a.get('/api/hub/world')).data;
+  assert.equal(JSON.stringify(exported).includes('history'), false);
+  h.close();
+  const again = await startHub(t, { config, dataDir: h.dir });
+  const a2 = again.machine('a');
+  a2.become(a);
+  assert.deepEqual((await a2.get('/api/history')).data.cards, mine.cards);
+});

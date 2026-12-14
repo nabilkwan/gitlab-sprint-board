@@ -14,6 +14,24 @@ export const words = (s: string) => {
 };
 const Label = ({ children }: { children: ReactNode }) => <div className="ed-label">{children}</div>;
 
+export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+
+// Which day it is for due dates and the board's history. Empty until the first save, which fills in this browser's.
+export function TimeZoneField({ value, onChange }: FieldProps<string>) {
+  const zones: string[] = (Intl as any).supportedValuesOf?.('timeZone') || [];
+  const list = value && !zones.includes(value) ? [value, ...zones] : zones;
+  return (
+    <div className="ed-row">
+      <label className="ed-label" htmlFor="ed-time-zone">Time zone</label>
+      <select id="ed-time-zone" value={value || ''} onChange={(e) => onChange(e.target.value)}>
+        <option value="">This browser's ({(browserZone() || 'UTC').replace(/_/g, ' ')})</option>
+        {list.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+      </select>
+      <div className="ed-sub">When a new day starts, for due dates and the board's history.</div>
+    </div>
+  );
+}
+
 export function ColorInput({ value, onChange, fallback }: { value: string | undefined | null; onChange: (v: string) => void; fallback: string }) {
   return <input type="color" value={value || fallback} onChange={(e) => onChange(e.target.value)} />;
 }
@@ -35,7 +53,11 @@ export function StatusesField({ value = [], onChange }: FieldProps<L.Status[]>) 
   );
 }
 
-function ConditionEditor({ c, onChange, onRemove }: { c: L.Condition; onChange: (c: L.Condition) => void; onRemove: () => void }) {
+// Rules for the board's own columns can't ask which column a card is in.
+const BOARD_FIELDS = (Object.keys(L.FIELDS) as L.Field[]).filter((f) => !L.SECTION_ONLY.includes(f));
+const PLACEHOLDERS: Partial<Record<L.Field, string>> = { label: 'e.g. Type::Bug', milestone: 'e.g. Sprint 12' };
+
+function ConditionEditor({ c, onChange, onRemove, fields = BOARD_FIELDS }: { c: L.Condition; onChange: (c: L.Condition) => void; onRemove: () => void; fields?: L.Field[] }) {
   const ops = L.FIELDS[c.field];
   const values = L.VALUES[c.field];
   const setField = (field: L.Field) => onChange({ field, op: L.FIELDS[field][0], value: L.VALUES[field]?.[0] || '' });
@@ -43,12 +65,12 @@ function ConditionEditor({ c, onChange, onRemove }: { c: L.Condition; onChange: 
   return (
     <div className="ed-cond">
       <select value={c.field} onChange={(e) => setField(e.target.value as L.Field)} aria-label="What to check">
-        {Object.keys(L.FIELDS).map((f) => <option key={f} value={f}>{words(f)}</option>)}
+        {fields.map((f) => <option key={f} value={f}>{L.FIELD_NAMES[f] || words(f)}</option>)}
       </select>
       {ops.length > 1 && <select value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value })} aria-label="How">{ops.map((o) => <option key={o} value={o}>{o === 'atLeast' ? 'is at least' : o}</option>)}</select>}
       {values
         ? <select value={c.value} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value">{values.map((v) => <option key={v} value={v}>{valueName(v)}</option>)}</select>
-        : <input type="text" value={c.value} maxLength={80} placeholder={c.field === 'label' ? 'e.g. Type::Bug' : ''} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value" />}
+        : <input type="text" value={c.value} maxLength={80} placeholder={PLACEHOLDERS[c.field] || ''} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value" />}
       <button type="button" className="btn btn-sm btn-ghost" title="Remove" onClick={onRemove}>✕</button>
     </div>
   );

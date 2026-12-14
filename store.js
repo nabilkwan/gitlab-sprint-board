@@ -8,14 +8,21 @@ const COLUMNS = new Set(['notStarted', 'inProgress', 'created', 'review', 'appro
 const MAX_ITEMS = 1000;
 const MAX_TRACKED = 100;
 
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+function writeJson(file, data, space) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, space), { mode: 0o600 });
+  fs.renameSync(file + '.tmp', file);
+}
+
+// The state, and the board's history next to it in history.json.
 function fileStore(file) {
+  const historyFile = path.join(path.dirname(file), 'history.json');
   return {
-    load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } },
-    save(state) {
-      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(file + '.tmp', JSON.stringify(state, null, 2), { mode: 0o600 });
-      fs.renameSync(file + '.tmp', file);
-    },
+    load: () => readJson(file),
+    save: (state) => writeJson(file, state, 2),
+    loadHistory: () => readJson(historyFile),
+    saveHistory: (history) => writeJson(historyFile, history),
   };
 }
 

@@ -7,11 +7,16 @@ const { createBoard } = require('./board');
 const { createSites } = require('./sites');
 const { cleanState } = require('./store');
 
-const { config, token, state } = workerData;
+const { config, token, state, history } = workerData;
 const board = createBoard({
   config,
   token,
-  store: { load: () => state, save: (s) => parentPort.postMessage({ type: 'save', state: cleanState(s) }) },
+  store: {
+    load: () => state,
+    save: (s) => parentPort.postMessage({ type: 'save', state: cleanState(s) }),
+    loadHistory: () => history,
+    saveHistory: (h) => parentPort.postMessage({ type: 'history', history: h }),
+  },
   // The server owner's log shouldn't show what other people work on.
   log: () => {},
   logError: () => {},

@@ -3,6 +3,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createBoard } from '../../board.js';
 import { cleanState } from '../../store.js';
+import History from '../../history.js';
 import { LAYOUT_MAX } from '../../http.js';
 import defaults from '../../hub.config.example.json';
 import { deriveKey, open, seal } from './crypto.js';
@@ -36,12 +37,12 @@ export class World extends DurableObject {
     return this.opening;
   }
   async load(secret) {
-    const stored = await this.ctx.storage.get(['sealed', 'ends', 'world']);
+    const stored = await this.ctx.storage.get(['sealed', 'ends', 'world', 'history']);
     const ends = stored.get('ends');
     if (!ends) return null;
     if (Date.now() >= ends) { await this.wipe(); return null; }
     const key = await deriveKey(this.env, secret, 'data');
-    const m = { key, ends, session: await open(key, stored.get('sealed')), saved: stored.has('world') ? await open(key, stored.get('world')) : null, usedAt: Date.now(), fullAt: 0, syncOk: true };
+    const m = { key, ends, session: await open(key, stored.get('sealed')), saved: stored.has('world') ? await open(key, stored.get('world')) : null, history: stored.has('history') ? await open(key, stored.get('history')) : null, usedAt: Date.now(), fullAt: 0, syncOk: true };
     this.openBoard(m);
     this.mem = m;
     await this.ctx.storage.setAlarm(Math.min(ends, Date.now() + 1000));
@@ -53,7 +54,8 @@ export class World extends DurableObject {
     m.board = createBoard({
       config: { ...defaults, gitlabUrl: m.session.gitlab, me: m.session.username, live: false, hosted: true, localFolders: {}, draftsDir: null, uploadCacheMb: 5, maxReplyMb: 10 },
       auth: () => ({ Authorization: `Bearer ${m.session.tokens.access}` }),
-      store: { load: () => m.saved, save: (s) => this.saveWorld(m, s) },
+      // History has its own stored value: with the page, one value could pass Cloudflare's 128 KB limit.
+      store: { load: () => m.saved, save: (s) => this.saveWorld(m, s), loadHistory: () => m.history, saveHistory: (h) => { m.history = History.clean(h); this.put(m, 'history', m.history); } },
       log: () => {},
       logError: () => {},
       onUnauthorized: () => { if (this.mem === m) this.ctx.waitUntil(this.wipe()); },

@@ -128,6 +128,7 @@ const lookFields: Record<string, Field> = Object.fromEntries([
   ['backgroundColor', custom('Background color', ({ value, onChange }: any) => (
     <div className="ed-field ed-color"><F.ColorInput value={value} fallback="#0b0e14" onChange={onChange} /><span className="ed-color-name">Background color</span>{value && <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(null)}>Theme default</button>}</div>
   ))],
+  ['timeZone', custom('Time zone', F.TimeZoneField)],
 ]);
 
 export const config: Config = {

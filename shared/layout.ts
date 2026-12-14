@@ -21,17 +21,29 @@ export const DEFAULT_ACCENT = '#7c8cff';
 export const CUSTOM_COLOR = '#94a3b8';
 const HIGHLIGHT_COLOR = '#f5b454';
 
-export const FIELDS = { label: ['is', 'contains'], project: ['is', 'contains'], title: ['contains'], severity: ['atLeast'], priority: ['is'], you: ['is'], pipeline: ['is'], status: ['is'] } as const;
+export const FIELDS = {
+  label: ['is', 'contains'], project: ['is', 'contains'], title: ['contains'], severity: ['atLeast'], priority: ['is'], you: ['is'], pipeline: ['is'], status: ['is'],
+  milestone: ['is', 'contains'], due: ['within'], mr: ['is'], quiet: ['atLeast'], column: ['is'],
+} as const;
 export type Field = keyof typeof FIELDS;
 export const VALUES: Partial<Record<Field, readonly string[]>> = {
   severity: ['1', '2', '3', '4', '5'],
   you: ['assigned', 'wrote', 'reviewing', 'approved', 'notApproved'],
   pipeline: ['failed', 'running', 'success'],
   status: STATUSES,
+  due: ['overdue', '1', '7', '14', '30'],
+  mr: ['has', 'none'],
+  quiet: ['3', '7', '14', '30'],
 };
+// Where a card is shown depends on the board's columns, so only sections can ask for it.
+export const SECTION_ONLY: readonly Field[] = ['column'];
+export const FIELD_NAMES: Partial<Record<Field, string>> = { mr: 'MR', quiet: 'Not updated for', due: 'Due date', column: 'In column' };
 export const VALUE_NAMES: Record<string, Record<string, string>> = {
   you: { assigned: 'assigned to you', wrote: 'written by you', reviewing: 'you review it', approved: 'you approved it', notApproved: "you haven't approved it" },
   pipeline: { failed: 'failed', running: 'running', success: 'passed' },
+  due: { overdue: 'overdue', 1: 'due by tomorrow, or overdue', 7: 'due within 7 days, or overdue', 14: 'due within 14 days, or overdue', 30: 'due within 30 days, or overdue' },
+  mr: { has: 'has an MR', none: 'has no MR' },
+  quiet: { 3: '3 days', 7: '7 days', 14: '14 days', 30: '30 days' },
 };
 export type Condition = { field: Field; op: string; value: string };
 export type Rule = Condition & { action: 'highlight' | 'hide'; color?: string };
@@ -42,6 +54,9 @@ export function describe(c: Condition): string {
   if (c.field === 'you') return VALUE_NAMES.you[c.value];
   if (c.field === 'status') return `status is ${META[c.value as Status].title}`;
   if (c.field === 'pipeline') return `pipeline ${VALUE_NAMES.pipeline[c.value]}`;
+  if (c.field === 'due' || c.field === 'mr') return VALUE_NAMES[c.field][c.value];
+  if (c.field === 'quiet') return `not updated for ${c.value} days`;
+  if (c.field === 'column') return `in column ${c.value}`;
   return `${c.field} ${c.op === 'atLeast' ? 'is at least' : c.op} ${c.value}`;
 }
 
@@ -62,16 +77,18 @@ const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T):
 const int = (v: unknown, min: number, max: number, fallback: number): number => (Number.isInteger(v) ? Math.min(max, Math.max(min, v as number)) : fallback);
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
-function condition(c: unknown): Condition | null {
+function condition(c: unknown, sections = false): Condition | null {
   if (!isObj(c) || typeof c.field !== 'string' || !Object.hasOwn(FIELDS, c.field)) return null;
   const field = c.field as Field;
+  if (!sections && SECTION_ONLY.includes(field)) return null;
   if (!(FIELDS[field] as readonly string[]).includes(c.op as string)) return null;
   const value = text(c.value, 80);
   const allowed = VALUES[field];
   if (!value || (allowed && !allowed.includes(value))) return null;
+  if (field === 'column' && !/^[A-Za-z][\w-]{0,79}$/.test(value)) return null;
   return { field, op: c.op as string, value };
 }
-const conditions = (list: unknown): Condition[] => (Array.isArray(list) ? list.slice(0, 8).map(condition).filter((c): c is Condition => !!c) : []);
+const conditions = (list: unknown): Condition[] => (Array.isArray(list) ? list.slice(0, 8).map((c) => condition(c)).filter((c): c is Condition => !!c) : []);
 
 function rules(list: unknown): Rule[] {
   const out: Rule[] = [];
@@ -126,15 +143,39 @@ export const LOOK = {
   width: ['full', 'wide', 'narrow'],
   gap: ['normal', 'tight', 'loose'],
 } as const;
-export type Look = { [K in keyof typeof LOOK]: (typeof LOOK)[K][number] } & { accent: string; backgroundColor: string | null };
+export type Look = { [K in keyof typeof LOOK]: (typeof LOOK)[K][number] } & { accent: string; backgroundColor: string | null; timeZone: string };
 function look(input: unknown): Look {
   const l = isObj(input) ? input : {};
   const out = {} as Obj;
   for (const [k, list] of Object.entries(LOOK)) out[k] = pick(l[k], list, list[0]);
   out.accent = color(l.accent, DEFAULT_ACCENT);
   out.backgroundColor = color(l.backgroundColor, null);
+  out.timeZone = zone(l.timeZone);
   return out as Look;
 }
+
+// ---------- days in the board's time zone ----------
+
+const DAY_MS = 864e5;
+// An IANA name such as Asia/Kuala_Lumpur that this runtime knows, else '' (meaning UTC).
+function zone(v: unknown): string {
+  if (typeof v !== 'string' || v.length > 64 || !/^[A-Za-z][\w+\-/]*$/.test(v)) return '';
+  try { new Intl.DateTimeFormat('en', { timeZone: v }); return v; } catch { return ''; }
+}
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+// The date at that moment in the time zone, as YYYY-MM-DD.
+export function dayIn(ms: number, timeZone: string): string {
+  const tz = timeZone || 'UTC';
+  let f = dayFormats.get(tz);
+  if (!f) dayFormats.set(tz, f = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }));
+  const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+}
+export const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+export const timeZoneOf = (layout: Layout | null | undefined): string => layout?.page.root.props.timeZone || 'UTC';
+// What rules need to know besides the card: the time, today's date, and for sections the card's column.
+export type MatchContext = { now: number; today: string; column?: string };
+export const contextFor = (layout: Layout | null | undefined, now = Date.now()): MatchContext => ({ now, today: dayIn(now, timeZoneOf(layout)) });
 
 // ---------- every part's own style ----------
 
@@ -552,9 +593,11 @@ export const nameOf = (layout: Layout): string => (find(layout, 'Brand')?.props.
 
 export type CardLike = {
   auto: string; column?: string; manual?: boolean; labels?: string[]; title?: string; severityLevel?: number | null; priority?: string | null;
-  roles?: Partial<Record<string, boolean>>; issues?: { project?: string }[]; mrs?: { project?: string; state?: string; pipeline?: { status?: string } | null }[];
+  roles?: Partial<Record<string, boolean>>; updatedAt?: string;
+  issues?: { project?: string; state?: string; milestone?: string | null; dueDate?: string | null }[];
+  mrs?: { project?: string; state?: string; pipeline?: { status?: string } | null }[];
 };
-export function matches(card: CardLike, c: Condition): boolean {
+export function matches(card: CardLike, c: Condition, ctx: MatchContext = contextFor(null)): boolean {
   const want = c.value.toLowerCase();
   const has = (list: unknown[]) => list.some((x) => (c.op === 'is' ? String(x).toLowerCase() === want : String(x).toLowerCase().includes(want)));
   const live = (card.mrs || []).filter((m) => m.state !== 'closed');
@@ -567,26 +610,35 @@ export function matches(card: CardLike, c: Condition): boolean {
     case 'you': return c.value === 'notApproved' ? !card.roles?.approved : !!card.roles?.[c.value];
     case 'pipeline': return live.some((m) => m.pipeline?.status === c.value);
     case 'status': return card.auto === c.value;
+    case 'milestone': return has((card.issues || []).map((i) => i.milestone).filter(Boolean));
+    case 'due': {
+      const days = (card.issues || []).filter((i) => i.state !== 'closed' && i.dueDate).map((i) => i.dueDate as string);
+      return c.value === 'overdue' ? days.some((d) => d < ctx.today) : days.some((d) => d <= addDays(ctx.today, Number(c.value)));
+    }
+    case 'mr': return (live.length > 0) === (c.value === 'has');
+    case 'quiet': return !!card.updatedAt && ctx.now - Date.parse(card.updatedAt) >= Number(c.value) * DAY_MS;
+    case 'column': return ctx.column === c.value;
     default: return false;
   }
 }
-const fits = (card: CardLike, col: ColumnProps) => (col.statuses.length ? col.statuses.includes(card.auto as Status) : card.auto !== 'urgent') && col.when.every((c) => matches(card, c));
+const fits = (card: CardLike, col: ColumnProps, ctx: MatchContext) => (col.statuses.length ? col.statuses.includes(card.auto as Status) : card.auto !== 'urgent') && col.when.every((c) => matches(card, c, ctx));
 
 export type Placement = { column: string; highlight: string | null; hidden: boolean };
 // Where a card shows: where you moved it by hand, else the first column that fits it (columns with
 // conditions are checked before plain ones), else the urgent row for urgent cards, else "Not in a column".
-export function place(card: CardLike, layout: Layout): Placement {
+export function place(card: CardLike, layout: Layout, now = Date.now()): Placement {
+  const ctx = contextFor(layout, now);
   const cols = columnsOf(layout);
   const ids = new Set(cols.map((c) => c.id));
   let column: string;
   if (card.manual && card.column && (ids.has(card.column) || card.column === 'urgent')) column = card.column;
   else {
     const ordered = [...cols.filter((c) => c.when.length), ...cols.filter((c) => !c.when.length)];
-    column = ordered.find((c) => fits(card, c))?.id || (card.auto === 'urgent' ? 'urgent' : 'tray');
+    column = ordered.find((c) => fits(card, c, ctx))?.id || (card.auto === 'urgent' ? 'urgent' : 'tray');
   }
   const { rules: list } = boardOf(layout);
-  const hl = list.find((r) => r.action === 'highlight' && matches(card, r));
-  return { column, highlight: hl?.color || null, hidden: list.some((r) => r.action === 'hide' && matches(card, r)) };
+  const hl = list.find((r) => r.action === 'highlight' && matches(card, r, ctx));
+  return { column, highlight: hl?.color || null, hidden: list.some((r) => r.action === 'hide' && matches(card, r, ctx)) };
 }
 
 // ---------- ready-made pages, designs and column sets ----------

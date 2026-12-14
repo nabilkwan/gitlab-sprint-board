@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { derive } = require('./members');
 const { createSend, readBody, LAYOUT_MAX } = require('./http');
 const { fileStore, cleanState } = require('./store');
+const History = require('./history');
 
 const VISIT_MS = 24 * 3600 * 1000;
 const IDLE_MS = 30 * 60 * 1000;
@@ -48,7 +49,7 @@ function createWorlds({ config, dir, now, members, sites, keys }) {
   // Private: one world per GitLab user. Public: one per visit.
   const keyOf = (d) => (isPublic ? d.id : `${new URL(d.gitlab).host.replace(/[^\w.-]/g, '_')}/${d.user.id}`);
   const storeOf = (d) => (isPublic
-    ? { load: () => d.world || null, save: (s) => { d.world = s; } }
+    ? { load: () => d.world || null, save: (s) => { d.world = s; }, loadHistory: () => d.history || null, saveHistory: (h) => { d.history = h; } }
     : fileStore(path.join(dir, keyOf(d), 'state.json')));
 
   // Stops a world. Requests still waiting on it get the error.
@@ -139,6 +140,7 @@ function createWorlds({ config, dir, now, members, sites, keys }) {
           config: { uploadCacheMb: 5, maxReplyMb: 10, hosted: true, ...shared, gitlabUrl: device.gitlab, me: device.user.username, localFolders: {}, draftsDir: null },
           token,
           state: store.load(),
+          history: store.loadHistory(),
         },
         resourceLimits: { maxOldGenerationSizeMb: config.worldMemoryMb || 128, maxYoungGenerationSizeMb: 16 },
         env: {},
@@ -151,6 +153,7 @@ function createWorlds({ config, dir, now, members, sites, keys }) {
         if (!mine()) return;
         w.heard = Date.now();
         if (m.type === 'save') store.save(m.state);
+        if (m.type === 'history') store.saveHistory(History.clean(m.history));
         if (m.type === 'unauthorized') signOut(device);
         const c = w.calls.get(m.id);
         if (!c) return;

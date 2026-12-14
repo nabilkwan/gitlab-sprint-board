@@ -9,8 +9,9 @@ const { execFileSync } = require('node:child_process');
 const { gitlabUrl, createSend, readBody, LAYOUT_MAX } = require('./http');
 const Layout = require('./shared/layout.ts');
 const History = require('./history');
+const Backoff = require('./shared/backoff.ts');
 
-function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TOKEN': TOKEN }), store, log = console.log, logError = console.error, onUnauthorized = () => {}, checkRedirect = async () => {} }) {
+function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TOKEN': TOKEN }), store, log = console.log, logError = console.error, onUnauthorized = () => {}, checkRedirect = async () => {}, now = Date.now, random = Math.random }) {
   const WEB = gitlabUrl(CONFIG);
   const API = `${WEB}/api/v4`;
   const { send, headers: SECURITY_HEADERS } = createSend(WEB);
@@ -51,8 +52,34 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
 
   // ---------- GitLab client ----------
 
-  // Follows one redirect (e.g. to object storage) without passing the token to another host.
+  // Background syncs ask this gate first; while GitLab is down they wait longer after each failed try.
+  const gate = Backoff.createGate({
+    now, random,
+    onDown: (s) => logError(new Date(now()).toISOString(), `GitLab isn't answering (${s.reason}); trying again in ${Math.round((s.nextAt - now()) / 1000)}s`),
+    onBack: (s) => log(new Date(now()).toISOString(), `GitLab is back after ${Math.round(s.downFor / 1000)}s, ${s.tries} failed tries`),
+  });
+  function waitForGitlab() {
+    if (gate.ready()) return;
+    const e = new Error(`GitLab isn't answering; trying again in ${Math.max(1, Math.round((gate.status().nextAt - now()) / 1000))}s`);
+    e.status = 503;
+    e.waiting = true;
+    throw e;
+  }
+
   async function gitlabFetch(url, options) {
+    const started = now();
+    try {
+      const res = await gitlabFetchOnce(url, options);
+      if (Backoff.isOutage(res)) gate.failed(started, Backoff.retryAfterMs(res.headers.get('retry-after'), now()), `HTTP ${res.status}`);
+      else gate.succeeded();
+      return res;
+    } catch (e) {
+      gate.failed(started, 0, e.cause?.code || e.name || 'no reply');
+      throw e;
+    }
+  }
+  // Follows one redirect (e.g. to object storage) without passing the token to another host.
+  async function gitlabFetchOnce(url, options) {
     const limits = () => ({ signal: AbortSignal.timeout(60 * 1000) });
     const res = await fetch(url, { ...options, ...limits(), redirect: 'manual' });
     const to = res.status >= 300 && res.status < 400 && res.headers.get('location');
@@ -708,6 +735,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   async function getBoard(force) {
     if (!force && boardCache && Date.now() - boardCache.at < BOARD_TTL_MS) return boardCache.data;
     if (!boardPromise) {
+      if (!force) waitForGitlab();
       boardPromise = buildBoard()
         .then((data) => { boardCache = { at: Date.now(), data }; recordHistory(data.cards); return data; })
         .finally(() => { boardPromise = null; });
@@ -1261,6 +1289,8 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   let refreshAgain = null;
   function refreshAll(why) {
     if (fullRefresh) { refreshAgain = refreshAgain || why; return fullRefresh; }
+    // Sync is someone waiting for an answer, so it tries GitLab even during a wait.
+    if (why !== 'sync') try { waitForGitlab(); } catch (e) { return Promise.reject(e); }
     fullRefresh = (async () => {
       try {
         // Board and to-do list are independent reads: fetch them side by side.
@@ -1271,7 +1301,8 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
         const notifs = await getNotifications(false);
         broadcast('update', { why, boardAt: board.generatedAt, unread: notifs.unreadCount, live: live?.status().connected || false });
       } catch (e) {
-        logError(new Date().toISOString(), `Refresh (${why}) failed:`, e.message);
+        // Outages are logged once by the gate, not once per try.
+        if (!gate.status().down) logError(new Date().toISOString(), `Refresh (${why}) failed:`, e.message);
         throw e;
       } finally {
         fullRefresh = null;
@@ -1313,6 +1344,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   const quick = { since: null, seen: new Set(), todos: null };
   async function quickCheck() {
     if (fullRefresh) return;
+    waitForGitlab();
     const started = new Date();
     // Overlap by a minute so clock drift can't hide a change; the seen set stops the overlap re-triggering.
     const after = enc(new Date((quick.since || started).getTime() - 60 * 1000).toISOString());
@@ -1385,7 +1417,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       map((up) => (up ? slow : fast)),
       distinctUntilChanged(),
       switchMap((every) => timer(every, every)),
-      exhaustMap(() => defer(quickCheck).pipe(catchError((e) => { logError(stamp(), 'Quick check failed:', e.message); return EMPTY; }))),
+      exhaustMap(() => defer(quickCheck).pipe(catchError((e) => { if (!gate.status().down) logError(stamp(), 'Quick check failed:', e.message); return EMPTY; }))),
     ).subscribe());
 
     const full = CONFIG.refreshSeconds * 1000;

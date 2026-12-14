@@ -4,6 +4,7 @@
 // so the board keeps its own periodic check as well.
 const { Observable, Subject, BehaviorSubject, defer, timer } = require('rxjs');
 const { retry, share, timeout, tap } = require('rxjs/operators');
+const { waitFor } = require('./shared/backoff.ts');
 
 // One GraphQL subscription per kind of change. Each returns only an id: the event is a signal to refresh.
 const QUERIES = {
@@ -79,8 +80,8 @@ function createLive({ url, origin, token, log = console.log }) {
       delay: (err, attempt) => {
         connected$.next(false);
         stats.reconnects++;
-        const wait = Math.min(60, 2 ** attempt) * 1000;
-        log(`Live: ${err.message}; reconnecting in ${wait / 1000}s`);
+        const wait = waitFor(attempt, { baseMs: 2000 });
+        log(`Live: ${err.message}; reconnecting in ${Math.round(wait / 1000)}s`);
         return timer(wait);
       },
     }),

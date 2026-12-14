@@ -11,10 +11,15 @@ const b64 = (x) => Buffer.from(x).toString('base64url');
 const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server.address().port)));
 
 // Fake GitLab. tokens: { token: { id, username, scopes, expires_at, issues } }. Delete one to revoke it.
-async function fakeGitlab(tokens) {
+// fault(req) may return { status, headers } to fail that request; hits counts requests.
+async function fakeGitlab(tokens, { fault } = {}) {
+  const counter = { hits: 0 };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     const reply = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+    counter.hits++;
+    const f = fault?.(req);
+    if (f) { res.writeHead(f.status, { 'Content-Type': 'application/json', ...f.headers }); return res.end('{}'); }
     const t = tokens[req.headers['private-token']];
     if (!t) return reply(401, {});
     const p = url.pathname.replace('/api/v4', '');
@@ -35,7 +40,7 @@ async function fakeGitlab(tokens) {
     return reply(200, []);
   });
   const port = await listen(server);
-  return { url: `http://127.0.0.1:${port}`, close: () => { server.closeAllConnections(); server.close(); } };
+  return { url: `http://127.0.0.1:${port}`, get hits() { return counter.hits; }, close: () => { server.closeAllConnections(); server.close(); } };
 }
 
 const issue = (iid, title, author) => ({

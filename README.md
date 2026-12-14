@@ -297,9 +297,11 @@ GitLab can't send webhooks to a board on your own machine (it can't reach it, an
 2. **Change check** every `quickCheckSeconds`: asks GitLab only whether any MR or work item assigned to or authored by you changed, and whether your to-dos changed (5 small calls). It catches what the live channel doesn't announce, such as closing an MR and new work items or MRs the board doesn't know yet.
 3. **Full refresh** every `refreshSeconds`.
 
-A rebuild only re-reads MRs and work items whose `updated_at` changed (MRs with an unfinished pipeline are always re-read; the cache clears every 10 minutes). After every rebuild the server pushes `update` to every open tab over Server-Sent Events (`/api/events`). A dropped live channel reconnects with backoff; a dropped page connection reconnects on its own, and a 1-minute poll is the last fallback.
+A rebuild only re-reads MRs and work items whose `updated_at` changed (MRs with an unfinished pipeline are always re-read; the cache clears every 10 minutes). After every rebuild the server pushes `update` to every open tab over Server-Sent Events (`/api/events`). A dropped live channel reconnects with backoff (2s doubling, up to 5 minutes); a dropped page connection reconnects on its own, and a 1-minute poll is the last fallback.
 
 Typical delay: a couple of seconds for changes the live channel announces, up to `quickCheckSeconds` for the rest.
+
+When GitLab times out, refuses connections, or answers 5xx or 429, the change check, full refresh and live rebuilds all hold back: the next try waits 10s, then 20s, 40s and so on up to 5 minutes, each spread randomly between half and all of that, and at least as long as GitLab's `Retry-After` (up to 15 minutes). Sync tries at once. The server logs one line when GitLab stops answering and one when it is back. See `docs/plans/failure.md`.
 
 Observed on GitLab 19.6: opening an MR, comments on work items and label changes arrive live; closing an MR and brand-new work items don't. `GET /api/live` shows event counts per type, and each event is logged. Set `"live": false` to switch the live channel off.
 

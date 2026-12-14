@@ -50,7 +50,7 @@ const server = http.createServer(async (req, res) => {
     return file ? send(res, 200, file.data, file.type) : send(res, 404, 'Not found', 'text/plain');
   } catch (e) {
     console.error(new Date().toISOString(), req.method, url.pathname, e.message);
-    return send(res, [400, 404, 413].includes(e.status) ? e.status : 502, { error: e.message });
+    return send(res, [400, 404, 413, 503].includes(e.status) ? e.status : 502, { error: e.message });
   }
 });
 

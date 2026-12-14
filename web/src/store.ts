@@ -9,7 +9,9 @@ const RETRY_MS = [5000, 15000, 30000, 60000];
 
 export type Card = any;
 export type Mr = any;
-export type DialogName = 'track' | 'list' | 'backlog' | 'mentions' | 'myboard' | null;
+export type DialogName = 'track' | 'list' | 'backlog' | 'mentions' | 'myboard' | 'cards' | null;
+// A counter's cards: shown alone on the board, or listed in a dialog on a page without the board.
+export type CardPick = { id: string; label: string; when: L.Condition[]; follow: boolean };
 
 const saved = (key: string, fallback: string) => localStorage.getItem(key) ?? fallback;
 
@@ -38,6 +40,8 @@ export const S = {
   live: false,
   loadError: '',
   focus: null as null | 'needs' | 'failed' | 'new',
+  pick: null as CardPick | null,
+  cardsDialog: null as CardPick | null,
   search: '',
   severity: saved('severity', 'all'),
   sort: saved('sort', 'activity'),
@@ -156,6 +160,7 @@ function matchesFilters(card: Card) {
   if (S.focus === 'needs' && !liveMRs(card).some((m) => m.needsYou)) return false;
   if (S.focus === 'failed' && !liveMRs(card).some((m) => m.pipeline?.status === 'failed')) return false;
   if (S.focus === 'new' && !liveMRs(card).some((m) => m.newComments > 0)) return false;
+  if (S.pick && !L.pickCards([card], layoutNow(), { when: S.pick.when, sort: 'board' }).length) return false;
   const q = S.search.trim().toLowerCase();
   if (!q) return true;
   const hay = [card.title, ...card.issues.flatMap((i: any) => [i.ref, shortRef(i.ref), `#${i.iid}`, i.title, ...i.labels]),
@@ -184,6 +189,13 @@ export function sectionCards({ when, sort, follow }: { when: L.Condition[]; sort
   const cards = S.board?.cards || [];
   const base = follow ? [...cards].sort(SORTS[S.sort] || SORTS.activity).filter(matchesFilters) : [...cards].sort(SORTS.activity).filter((c) => !c.backlog && !c.hidden && !c.view?.hidden);
   return L.pickCards(base, layoutNow(), { when, sort });
+}
+// Clicking a counter: on a page with the board, show only its cards there (click again for all); elsewhere, list them.
+export function pickCounter(pick: CardPick) {
+  let board = false;
+  L.walk(currentPage().page.content, (n) => { if (n.type === 'Board') board = true; });
+  if (!board) return set({ cardsDialog: pick, dialog: 'cards', topOpen: false });
+  set({ pick: S.pick?.id === pick.id ? null : pick, focus: null });
 }
 // The columns a card can be in, in board order. "Not in a column" only counts while a card is in it.
 export const shownColumns = () => [...L.columnsOf(layoutNow()).map((c) => c.id), 'urgent', ...((S.board?.cards || []).some((c: Card) => c.view?.column === 'tray') ? ['tray'] : [])];

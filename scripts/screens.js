@@ -166,6 +166,20 @@ function listsLayout() {
   return L.sanitize(layout);
 }
 
+// A row of counters above the board, two of them with amber and red levels.
+function countersLayout() {
+  const layout = L.defaultLayout('classic');
+  const rule = (field, value) => ({ field, op: L.FIELDS[field][0], value });
+  const counter = (id, props) => ({ type: 'Counter', props: { id, style: {}, ...props } });
+  layout.page.content[2].props.items.unshift({ type: 'Group', props: { id: 'Group-counters', direction: 'row', gap: 'normal', style: {}, items: [
+    counter('Counter-sev', { label: 'severity 4+ open', when: [rule('severity', '4')], what: 'issues', warnAt: 1, alertAt: 4 }),
+    counter('Counter-late', { label: 'overdue', when: [rule('due', 'overdue')], warnAt: 1, alertAt: 3 }),
+    counter('Counter-review', { label: 'in review', when: [rule('column', 'review')] }),
+    counter('Counter-mrs', { label: 'open MRs', what: 'mrs' }),
+  ] } });
+  return L.sanitize(layout);
+}
+
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -176,6 +190,8 @@ const SHOTS = [
   { name: 'phone', title: 'Phone', template: 'classic', size: PHONE, phone: true },
   { name: 'lists', title: 'Card lists', layout: listsLayout, size: DESKTOP },
   { name: 'lists-phone', title: 'Card lists on a phone', layout: listsLayout, size: PHONE, phone: true },
+  { name: 'counters', title: 'Counters', layout: countersLayout, size: DESKTOP },
+  { name: 'counters-phone', title: 'Counters on a phone', layout: countersLayout, size: PHONE, phone: true },
 ];
 // SHOTS_ONLY=lists,lists-phone takes just those.
 const ONLY = process.env.SHOTS_ONLY ? new Set(process.env.SHOTS_ONLY.split(',')) : null;

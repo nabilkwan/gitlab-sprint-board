@@ -346,3 +346,15 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
   .blk-cardtable td:empty { display: none; }
   .blk-cardtable td.f-title { order: 9; flex-basis: 100%; min-width: 0; font-size: 13px; color: var(--text); }
 }
+
+/* Counter: one number that turns amber or red at the numbers you set. */
+.blk-counter .counter { width: 100%; height: 100%; }
+.counter.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.counter.warn b { color: var(--warn); }
+.counter.alert { border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
+.counter.alert b { color: var(--bad); }
+/* A row of nothing but counters stays a row on phones, two to a line. */
+@media (max-width: 760px) {
+  .grp-row:has(> .part-Counter):not(:has(> :not(.part-Counter))) { flex-direction: row; flex-wrap: wrap; }
+  .grp-row:has(> .part-Counter):not(:has(> :not(.part-Counter))) > .part-Counter { flex: 1 1 40%; width: auto; }
+}

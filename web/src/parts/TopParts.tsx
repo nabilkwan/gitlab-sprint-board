@@ -62,7 +62,7 @@ export function counts() {
     open: mrs.filter((m) => m.state === 'opened').length,
   };
 }
-export const toggleFocus = (key: 'needs' | 'failed' | 'new') => set({ focus: S.focus === key ? null : key });
+export const toggleFocus = (key: 'needs' | 'failed' | 'new') => set({ focus: S.focus === key ? null : key, pick: null });
 
 export function StatsPart({ id, style, puck, needs, comments, pipelines, openMRs }: Base & { needs: boolean; comments: boolean; pipelines: boolean; openMRs: boolean }) {
   useStore();

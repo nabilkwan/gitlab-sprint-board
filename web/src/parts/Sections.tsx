@@ -1,7 +1,7 @@
 // Sections you can add anywhere on the page: counters, notifications, mentions, lists, notes, links and text.
 import { useEffect, useRef, useState } from 'react';
-import { COMPONENTS, contextFor, type Condition, type Style } from '../../../shared/layout.ts';
-import { S, columnMeta, layoutNow, liveMRs, listRows, openDrawer, saveNodeProps, sectionCards, toast, useStore } from '../store.ts';
+import { COMPONENTS, contextFor, countOf, counterLevel, describe, type Condition, type Style } from '../../../shared/layout.ts';
+import { S, columnMeta, layoutNow, liveMRs, listRows, openDrawer, pickCounter, saveNodeProps, sectionCards, toast, useStore } from '../store.ts';
 import { Card } from '../board/Card.tsx';
 import { N, NotifList } from '../notifications.tsx';
 import { ago, Avatar, cx, fullDate, ICONS, shortProject, shortRef, StatusIcon } from '../lib/util.tsx';
@@ -193,6 +193,25 @@ export function CardListPart(p: ListProps) {
         <button type="button" className="btn btn-sm btn-ghost blk-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all (${list.length})`}</button>
       )}
     </Section>
+  );
+}
+
+const COUNTED: Record<string, string> = { cards: 'cards', mrs: 'open MRs', issues: 'open work items' };
+type CounterProps = Base & { label: string; when: Condition[]; what: string; warnAt: number; alertAt: number; follow: boolean };
+export function CounterPart(p: CounterProps) {
+  useStore();
+  const when = p.when || [];
+  const n = countOf(sectionCards({ when, sort: 'board', follow: p.follow }), p.what);
+  const level = counterLevel(n, p.warnAt, p.alertAt);
+  const active = S.pick?.id === p.id;
+  const tip = `${n} ${COUNTED[p.what]}${when.length ? ` where ${when.map(describe).join(' and ')}` : ''}. ${active ? 'Click to show every card again.' : 'Click to see them.'}`;
+  return (
+    <Part type="Counter" id={p.id} style={p.style} puck={p.puck} className="blk blk-counter" label={p.label}>
+      <button type="button" className={cx('tile counter', level, active && 'active')} title={tip} aria-pressed={active}
+        onClick={() => { if (!S.editing) pickCounter({ id: p.id, label: p.label, when, follow: p.follow }); }}>
+        <b>{n}</b><span>{p.label}</span>
+      </button>
+    </Part>
   );
 }
 

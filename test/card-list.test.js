@@ -69,5 +69,5 @@ test('a saved card list keeps its settings, with sensible defaults and limits', 
 
 test('data parts sit together in the editor', () => {
   const data = Object.keys(Layout.COMPONENTS).filter((t) => Layout.COMPONENTS[t].kind === 'data');
-  assert.deepEqual(data.sort(), ['CardList', 'Counters', 'DueSoon', 'Pipelines', 'ReviewList']);
+  assert.deepEqual(data.sort(), ['CardList', 'Counter', 'Counters', 'DueSoon', 'Pipelines', 'ReviewList']);
 });

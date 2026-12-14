@@ -1,6 +1,6 @@
 // The board's dialogs: track, review list, backlog, mentions, My board, and the yes-or-no popup.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { S, closeAsk, closeDialog, columnMeta, listRows, liveMRs, load, openDrawer, popups, shownColumns, startEditing, toast, useStore, set } from '../store.ts';
+import { S, closeAsk, closeDialog, columnMeta, listRows, liveMRs, load, openDrawer, popups, sectionCards, shownColumns, startEditing, toast, useStore, set } from '../store.ts';
 import { api, ago, copyText, cx, fullDate, Html, ICONS, shortRef, StatusIcon, Avatar, User } from '../lib/util.tsx';
 import { useHost, hostAct } from '../host.ts';
 
@@ -114,6 +114,35 @@ function BacklogDialog() {
                 <td>{liveMRs(c).length ? liveMRs(c).map((m) => <a key={m.key} className="ref" href={m.url} target="_blank" rel="noopener"><StatusIcon status={m.pipeline?.status} /> {shortRef(m.ref)}</a>) : <span className="muted">—</span>}</td>
                 <td>{c.reason}{c.cancelled ? <> <span className="pill closed">Closed</span></> : c.done ? <> <span className="pill done">Done</span></> : null}</td>
                 <td title={fullDate(c.approvedAt)}>{ago(c.approvedAt)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+      </div>
+      <div className="dialog-actions"><button className="btn" type="button" onClick={closeDialog}>Close</button></div>
+    </Dialog>
+  );
+}
+
+// A counter's cards, on a page without the board.
+function CardsDialog() {
+  const pick = S.cardsDialog;
+  const open = S.dialog === 'cards' && !!pick;
+  const cards = open ? sectionCards({ when: pick.when, sort: 'board', follow: pick.follow }) : [];
+  const cols = columnMeta();
+  return (
+    <Dialog open={open} onClose={closeDialog} className="dialog-wide" label={pick?.label || 'Cards'}>
+      <div className="list-head"><h3>{cards.length} {pick?.label}</h3></div>
+      <div className="list-body">
+        {!cards.length ? <div className="list-empty">Nothing here.</div> : (
+          <table className="list-table">
+            <thead><tr><th>Work item</th><th>Column</th><th>Merge requests</th><th>Updated</th></tr></thead>
+            <tbody>{cards.map((c: any) => (
+              <tr key={c.id} className="clickable" tabIndex={0} onClick={() => openDrawer(c.id)} onKeyDown={(e) => { if (e.key === 'Enter') openDrawer(c.id); }}>
+                <td>{c.issues.length ? c.issues.map((i: any) => <span key={i.key} className="ref">{shortRef(i.ref)}</span>) : <span className="muted">no work item</span>}<div className="t">{c.title}</div></td>
+                <td>{cols[c.view?.column]?.title || 'Not in a column'}</td>
+                <td>{liveMRs(c).length ? liveMRs(c).map((m) => <span key={m.key} className="ref"><StatusIcon status={m.pipeline?.status} /> {shortRef(m.ref)}</span>) : <span className="muted">—</span>}</td>
+                <td title={fullDate(c.updatedAt)}>{ago(c.updatedAt)}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -238,6 +267,7 @@ export function Dialogs() {
       <TrackDialog />
       <ReviewListDialog />
       <BacklogDialog />
+      <CardsDialog />
       <MentionsDialog />
       <MyBoardDialog />
       <AskPopups />

@@ -80,6 +80,21 @@ On a phone the table turns into one block per card:
 |---|---|
 | ![Card lists on a phone, normal](screens/lists-phone-normal.png) | ![Card lists on a phone, a lot](screens/lists-phone-lots.png) |
 
+## Counters
+
+Four counters above the board: open work items of severity 4 or more (amber from 1, red from 4), overdue cards (amber
+from 1, red from 3), cards in Review, and open MRs. Clicking one shows only its cards on the board.
+
+| Normal | A lot |
+|---|---|
+| ![Counters, normal](screens/counters-normal.png) | ![Counters, a lot](screens/counters-lots.png) |
+
+On a phone a row of counters wraps two to a line:
+
+| Normal | A lot |
+|---|---|
+| ![Counters on a phone, normal](screens/counters-phone-normal.png) | ![Counters on a phone, a lot](screens/counters-phone-lots.png) |
+
 ## Where "a lot" starts to feel like too much
 
 - **Top bar:** with big counts and badges it no longer fits on one line at 1600 px and wraps to two, pushing the page down.

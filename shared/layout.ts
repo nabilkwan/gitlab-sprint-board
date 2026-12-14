@@ -256,6 +256,7 @@ const slot: PropSpec = { kind: 'slot' };
 // How a card list shows its cards, the orders it can sort by, and what a table can show about each card.
 export const LIST_LOOKS = ['rows', 'cards', 'table'] as const;
 export const CARD_SORTS = ['board', 'due', 'updated', 'severity'] as const;
+export const COUNT_KINDS = ['cards', 'mrs', 'issues'] as const;
 export const CARD_FIELDS = ['ref', 'title', 'column', 'project', 'due', 'milestone', 'severity', 'priority', 'mrs', 'reviewers', 'updated'] as const;
 const tabLabel = (n: number): PropSpec => ({ kind: 'text', max: 30, fallback: `Tab ${n}` });
 const block = (name: string, about: string, props: Record<string, PropSpec>): ComponentSpec => ({ name, about, kind: 'basic', props });
@@ -363,6 +364,13 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
       title: sectionTitle, when: { kind: 'filter' }, look: { kind: 'enum', values: LIST_LOOKS }, sort: { kind: 'enum', values: CARD_SORTS },
       fields: { kind: 'picks', values: CARD_FIELDS, fallback: ['ref', 'title', 'column', 'due'], ifNone: 'title' },
       limit: { kind: 'int', min: 1, max: 100, fallback: 10 }, empty: { kind: 'text', max: 80, fallback: 'Nothing here.' }, follow: { kind: 'bool', fallback: true },
+    },
+  },
+  Counter: {
+    name: 'Counter', about: 'One number: the cards, MRs or work items that match your rules.', kind: 'data',
+    props: {
+      label: { kind: 'text', max: 40, fallback: 'cards' }, when: { kind: 'filter' }, what: { kind: 'enum', values: COUNT_KINDS },
+      warnAt: { kind: 'int', min: 0, max: 999, fallback: 0 }, alertAt: { kind: 'int', min: 0, max: 999, fallback: 0 }, follow: { kind: 'bool', fallback: true },
     },
   },
   Notes: { name: 'Notes', about: 'Your own text, saved with your board.', kind: 'info', props: { title: sectionTitle, text: { kind: 'longText', max: 5000 } } },
@@ -652,6 +660,14 @@ export function pickCards<T extends CardLike>(cards: T[], layout: Layout, { when
   if (sort === 'severity') out.sort((a, b) => ((b.severityLevel || 0) - (a.severityLevel || 0)) || updated(a, b));
   return out;
 }
+// What a counter shows: the cards themselves, their open MRs, or their open work items.
+export function countOf(cards: CardLike[], what: string): number {
+  if (what === 'mrs') return cards.reduce((n, c) => n + (c.mrs || []).filter((m) => m.state === 'opened').length, 0);
+  if (what === 'issues') return cards.reduce((n, c) => n + (c.issues || []).filter((i) => i.state !== 'closed').length, 0);
+  return cards.length;
+}
+// 0 means never. Red wins when both apply.
+export const counterLevel = (n: number, warnAt: number, alertAt: number): '' | 'warn' | 'alert' => (alertAt > 0 && n >= alertAt ? 'alert' : warnAt > 0 && n >= warnAt ? 'warn' : '');
 const fits = (card: CardLike, col: ColumnProps, ctx: MatchContext) => (col.statuses.length ? col.statuses.includes(card.auto as Status) : card.auto !== 'urgent') && col.when.every((c) => matches(card, c, ctx));
 
 export type Placement = { column: string; highlight: string | null; hidden: boolean };

@@ -18,7 +18,7 @@ const RENDER: Record<string, ComponentType<any>> = {
   Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
   Board: BoardPart, Column: ColumnPart, Urgent: UrgentPart,
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
-  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
+  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
   Heading: Sec.HeadingPart, Text: Sec.TextPart, Spacer: Sec.SpacerPart,
   Split: B.SplitPart, Box: B.BoxPart, Columns: B.ColumnsPart, Tabs: B.TabsPart, Fold: B.FoldPart, Image: B.ImagePart, Icon: B.IconPart, LinkButton: B.LinkButtonPart,
   Badge: B.BadgePart, Callout: B.CalloutPart, Quote: B.QuotePart, Code: B.CodePart, List: B.ListPart, Table: B.TablePart, Markdown: B.MarkdownPart, Progress: B.ProgressPart,
@@ -31,9 +31,10 @@ const LABELS: Record<string, string> = {
   title: 'Title', color: 'Color', unreadOnly: 'Unread only', pendingOnly: 'To do only', days: 'Days ahead', text: 'Text', sub: 'Subtitle', size: 'Size', line: 'Dividing line',
   count: 'How many', widths: 'Widths', c1: 'Area 1', c2: 'Area 2', c3: 'Area 3', c4: 'Area 4', tab1: 'Tab 1 name', tab2: 'Tab 2 name', tab3: 'Tab 3 name', tab4: 'Tab 4 name',
   open: 'Open at first', alt: 'Description (for screen readers)', caption: 'Caption', fit: 'Fit', icon: 'Icon', action: 'When clicked', url: 'Web link (https://…)',
-  icons: 'Show icons', sort: 'Order', fields: 'What the table shows', limit: 'How many before "Show all"', empty: 'When nothing matches', follow: 'Follow the search and filters', phoneTop: 'On phones, show at the top while it has cards', at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones and small tablets, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
+  icons: 'Show icons', sort: 'Order', fields: 'What the table shows', limit: 'How many before "Show all"', empty: 'When nothing matches', follow: 'Follow the search and filters', what: 'What to count', warnAt: 'Amber at (0 = never)', alertAt: 'Red at (0 = never)', phoneTop: 'On phones, show at the top while it has cards', at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones and small tablets, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
 };
 const PAGE_MENU_LOOKS: Record<string, string> = { sidebar: 'Sidebar (stacked)', tabs: 'Tabs (side by side)' };
+const COUNT_NAMES: Record<string, string> = { cards: 'Cards', mrs: 'Open MRs on them', issues: 'Open work items on them' };
 const ENUM_NAMES: Record<string, string> = {
   column: 'Stacked', row: 'Side by side', grid: 'Grid', between: 'Spread out', stretch: 'Stretch', xl: 'Extra large',
   equal: 'Equal', wideLeft: 'First one wider', wideRight: 'Last one wider', contain: 'Whole picture', cover: 'Fill the space',
@@ -51,7 +52,7 @@ function fieldFor(type: string, key: string, p: any): Field | null {
   switch (p.kind) {
     case 'text': return { type: 'text', label };
     case 'longText': return { type: 'textarea', label };
-    case 'enum': return { type: 'select', label, options: p.values.map((v: string) => ({ label: key === 'icon' && v === 'none' ? 'No icon' : key === 'action' && v === 'page' ? 'Open a page of this board' : (type === 'PageMenu' && PAGE_MENU_LOOKS[v]) || ENUM_NAMES[v] || F.words(v), value: v })) };
+    case 'enum': return { type: 'select', label, options: p.values.map((v: string) => ({ label: key === 'icon' && v === 'none' ? 'No icon' : key === 'action' && v === 'page' ? 'Open a page of this board' : (type === 'PageMenu' && PAGE_MENU_LOOKS[v]) || (type === 'Counter' && key === 'what' && COUNT_NAMES[v]) || ENUM_NAMES[v] || F.words(v), value: v })) };
     case 'bool': return yesNo(label);
     case 'int': return { type: 'number', label: type === 'Group' ? 'Grid columns' : label, min: p.min, max: p.max };
     case 'color': return custom(label, F.ColorField(p.fallback));
@@ -108,6 +109,7 @@ const STARTERS: Record<string, Record<string, unknown>> = {
   Table: { title: 'Table', text: 'Name | Owner | Due\nRelease | Me | Friday' },
   Markdown: { text: '### Hello\nWrite **bold**, *italic*, `code` and [links](https://example.com).\n\n- one\n- two' },
   LinkButton: { label: 'Open', look: 'primary' },
+  Counter: { label: 'severity 4+ open', when: [{ field: 'severity', op: 'atLeast', value: '4' }], warnAt: 1, alertAt: 3 },
 };
 
 const CATEGORIES: Record<L.Kind, string> = { layout: 'Layout', basic: 'Building blocks', top: 'Top bar', filter: 'Filters', board: 'Board', data: 'Data', info: 'Sections' };

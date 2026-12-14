@@ -224,6 +224,8 @@ type PropSpec =
   | { kind: 'pageRef' }
   | { kind: 'statuses' }
   | { kind: 'conditions' }
+  | { kind: 'filter' }
+  | { kind: 'picks'; values: readonly string[]; fallback: readonly string[]; ifNone: string }
   | { kind: 'rules' }
   | { kind: 'sources' }
   | { kind: 'cardParts' }
@@ -232,7 +234,7 @@ type PropSpec =
   | { kind: 'image' }
   | { kind: 'slot'; allow?: readonly string[] };
 
-export type Kind = 'layout' | 'basic' | 'top' | 'filter' | 'board' | 'info';
+export type Kind = 'layout' | 'basic' | 'top' | 'filter' | 'board' | 'data' | 'info';
 // max counts per page; site: the limit is for the whole site instead (one board decides where every card goes).
 export type ComponentSpec = { name: string; about: string; kind: Kind; props: Record<string, PropSpec>; max?: number; site?: boolean };
 
@@ -251,6 +253,10 @@ export const IMAGE_BUDGET = 48_000;
 // What a button can do: open a web link, or one of the board's own panels.
 export const BUTTON_ACTIONS = ['link', 'page', 'notifications', 'mentions', 'backlog', 'reviewList', 'track', 'myBoard', 'sync'] as const;
 const slot: PropSpec = { kind: 'slot' };
+// How a card list shows its cards, the orders it can sort by, and what a table can show about each card.
+export const LIST_LOOKS = ['rows', 'cards', 'table'] as const;
+export const CARD_SORTS = ['board', 'due', 'updated', 'severity'] as const;
+export const CARD_FIELDS = ['ref', 'title', 'column', 'project', 'due', 'milestone', 'severity', 'priority', 'mrs', 'reviewers', 'updated'] as const;
 const tabLabel = (n: number): PropSpec => ({ kind: 'text', max: 30, fallback: `Tab ${n}` });
 const block = (name: string, about: string, props: Record<string, PropSpec>): ComponentSpec => ({ name, about, kind: 'basic', props });
 
@@ -345,12 +351,20 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
     name: 'Urgent row', about: 'Severity 4–5, and work called back after approval. On phones it moves up under the top bar while it has cards.', kind: 'board', max: 1,
     props: { title: { kind: 'text', max: 40, fallback: 'Urgent' }, color: { kind: 'color', fallback: DEFAULT_COLORS.urgent }, phoneTop: { kind: 'bool', fallback: true } },
   },
-  Counters: { name: 'Counters', about: 'Need you, new comments, failing pipelines and open MRs.', kind: 'info', props: { title: sectionTitle } },
+  Counters: { name: 'Counters', about: 'Need you, new comments, failing pipelines and open MRs.', kind: 'data', props: { title: sectionTitle } },
   Notifications: { name: 'Notifications', about: 'Your recent GitLab notifications.', kind: 'info', props: { title: sectionTitle, unreadOnly: { kind: 'bool', fallback: false } } },
   Mentions: { name: 'Mentions', about: 'Where people mentioned you.', kind: 'info', props: { title: sectionTitle, pendingOnly: { kind: 'bool', fallback: true } } },
-  ReviewList: { name: 'Review list', about: 'The cards in one column, with their MRs.', kind: 'info', props: { title: sectionTitle, column: { kind: 'columnRef' } } },
-  Pipelines: { name: 'Failing pipelines', about: 'Your MRs whose latest pipeline failed.', kind: 'info', props: { title: sectionTitle } },
-  DueSoon: { name: 'Due soon', about: 'Work items due soon, and overdue ones.', kind: 'info', props: { title: sectionTitle, days: { kind: 'int', min: 1, max: 90, fallback: 14 } } },
+  ReviewList: { name: 'Review list', about: 'The cards in one column, with their MRs.', kind: 'data', props: { title: sectionTitle, column: { kind: 'columnRef' } } },
+  Pipelines: { name: 'Failing pipelines', about: 'Your MRs whose latest pipeline failed.', kind: 'data', props: { title: sectionTitle } },
+  DueSoon: { name: 'Due soon', about: 'Work items due soon, and overdue ones.', kind: 'data', props: { title: sectionTitle, days: { kind: 'int', min: 1, max: 90, fallback: 14 } } },
+  CardList: {
+    name: 'Card list', about: 'The cards that match your rules, as rows, cards or a table.', kind: 'data',
+    props: {
+      title: sectionTitle, when: { kind: 'filter' }, look: { kind: 'enum', values: LIST_LOOKS }, sort: { kind: 'enum', values: CARD_SORTS },
+      fields: { kind: 'picks', values: CARD_FIELDS, fallback: ['ref', 'title', 'column', 'due'], ifNone: 'title' },
+      limit: { kind: 'int', min: 1, max: 100, fallback: 10 }, empty: { kind: 'text', max: 80, fallback: 'Nothing here.' }, follow: { kind: 'bool', fallback: true },
+    },
+  },
   Notes: { name: 'Notes', about: 'Your own text, saved with your board.', kind: 'info', props: { title: sectionTitle, text: { kind: 'longText', max: 5000 } } },
   Links: { name: 'Links', about: 'Your bookmarks.', kind: 'info', props: { title: sectionTitle, items: { kind: 'links' } } },
   Heading: {
@@ -411,6 +425,12 @@ export function sanitize(input: unknown): Layout {
         case 'color': props[key] = color(v, BUILT_IN.includes(id as Status) ? DEFAULT_COLORS[id as Status] : p.fallback); break;
         case 'statuses': props[key] = Array.isArray(v) ? STATUSES.filter((st) => v.includes(st)) : BUILT_IN.includes(id as Status) ? [id] : []; break;
         case 'conditions': props[key] = conditions(v); break;
+        case 'filter': props[key] = Array.isArray(v) ? v.slice(0, 8).map((c) => condition(c, true)).filter(Boolean) : []; break;
+        case 'picks': {
+          const chosen = Array.isArray(v) ? [...new Set(v)].filter((x) => p.values.includes(x as string)) : [...p.fallback];
+          props[key] = chosen.length ? chosen : [p.ifNone];
+          break;
+        }
         case 'rules': props[key] = rules(v); break;
         case 'sources': props[key] = sources(v); break;
         case 'cardParts': props[key] = cardParts(v); break;
@@ -620,6 +640,17 @@ export function matches(card: CardLike, c: Condition, ctx: MatchContext = contex
     case 'column': return ctx.column === c.value;
     default: return false;
   }
+}
+// The cards a data section shows: the ones matching all its rules, in the chosen order. "board" keeps the order given.
+export function pickCards<T extends CardLike>(cards: T[], layout: Layout, { when, sort, now = Date.now() }: { when: Condition[]; sort: string; now?: number }): T[] {
+  const ctx = contextFor(layout, now);
+  const out = when.length ? cards.filter((c) => { const column = place(c, layout, now).column; return when.every((w) => matches(c, w, { ...ctx, column })); }) : [...cards];
+  const updated = (a: T, b: T) => (b.updatedAt || '').localeCompare(a.updatedAt || '');
+  const firstDue = (c: T) => (c.issues || []).filter((i) => i.state !== 'closed' && i.dueDate).map((i) => i.dueDate as string).sort()[0] || '9999';
+  if (sort === 'due') out.sort((a, b) => firstDue(a).localeCompare(firstDue(b)) || updated(a, b));
+  if (sort === 'updated') out.sort(updated);
+  if (sort === 'severity') out.sort((a, b) => ((b.severityLevel || 0) - (a.severityLevel || 0)) || updated(a, b));
+  return out;
 }
 const fits = (card: CardLike, col: ColumnProps, ctx: MatchContext) => (col.statuses.length ? col.statuses.includes(card.auto as Status) : card.auto !== 'urgent') && col.when.every((c) => matches(card, c, ctx));
 

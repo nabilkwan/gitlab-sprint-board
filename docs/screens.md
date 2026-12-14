@@ -65,6 +65,21 @@ Counters, the review list, failing pipelines and mentions above the board.
 |---|---|
 | ![Phone, normal](screens/phone-normal.png) | ![Phone, a lot](screens/phone-lots.png) |
 
+## Card lists
+
+Three card lists above the board: work due this week as compact rows (soonest first), the Sprint 12 milestone as a
+table, and the cards in Review as full cards. Each shows a few and then "Show all".
+
+| Normal | A lot |
+|---|---|
+| ![Card lists, normal](screens/lists-normal.png) | ![Card lists, a lot](screens/lists-lots.png) |
+
+On a phone the table turns into one block per card:
+
+| Normal | A lot |
+|---|---|
+| ![Card lists on a phone, normal](screens/lists-phone-normal.png) | ![Card lists on a phone, a lot](screens/lists-phone-lots.png) |
+
 ## Where "a lot" starts to feel like too much
 
 - **Top bar:** with big counts and badges it no longer fits on one line at 1600 px and wraps to two, pushing the page down.

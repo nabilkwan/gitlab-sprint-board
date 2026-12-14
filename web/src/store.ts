@@ -177,6 +177,14 @@ export function boardView() {
   viewCache = { byCol, ids };
   return viewCache;
 }
+// The cards a data section shows. Following the search and filters, they also come in the board's order;
+// otherwise every card that isn't finished long ago or hidden, needing attention first.
+export function sectionCards({ when, sort, follow }: { when: L.Condition[]; sort: string; follow: boolean }): Card[] {
+  boardView();
+  const cards = S.board?.cards || [];
+  const base = follow ? [...cards].sort(SORTS[S.sort] || SORTS.activity).filter(matchesFilters) : [...cards].sort(SORTS.activity).filter((c) => !c.backlog && !c.hidden && !c.view?.hidden);
+  return L.pickCards(base, layoutNow(), { when, sort });
+}
 // The columns a card can be in, in board order. "Not in a column" only counts while a card is in it.
 export const shownColumns = () => [...L.columnsOf(layoutNow()).map((c) => c.id), 'urgent', ...((S.board?.cards || []).some((c: Card) => c.view?.column === 'tray') ? ['tray'] : [])];
 

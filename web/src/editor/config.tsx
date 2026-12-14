@@ -18,7 +18,7 @@ const RENDER: Record<string, ComponentType<any>> = {
   Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
   Board: BoardPart, Column: ColumnPart, Urgent: UrgentPart,
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
-  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
+  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
   Heading: Sec.HeadingPart, Text: Sec.TextPart, Spacer: Sec.SpacerPart,
   Split: B.SplitPart, Box: B.BoxPart, Columns: B.ColumnsPart, Tabs: B.TabsPart, Fold: B.FoldPart, Image: B.ImagePart, Icon: B.IconPart, LinkButton: B.LinkButtonPart,
   Badge: B.BadgePart, Callout: B.CalloutPart, Quote: B.QuotePart, Code: B.CodePart, List: B.ListPart, Table: B.TablePart, Markdown: B.MarkdownPart, Progress: B.ProgressPart,
@@ -31,7 +31,7 @@ const LABELS: Record<string, string> = {
   title: 'Title', color: 'Color', unreadOnly: 'Unread only', pendingOnly: 'To do only', days: 'Days ahead', text: 'Text', sub: 'Subtitle', size: 'Size', line: 'Dividing line',
   count: 'How many', widths: 'Widths', c1: 'Area 1', c2: 'Area 2', c3: 'Area 3', c4: 'Area 4', tab1: 'Tab 1 name', tab2: 'Tab 2 name', tab3: 'Tab 3 name', tab4: 'Tab 4 name',
   open: 'Open at first', alt: 'Description (for screen readers)', caption: 'Caption', fit: 'Fit', icon: 'Icon', action: 'When clicked', url: 'Web link (https://…)',
-  icons: 'Show icons', phoneTop: 'On phones, show at the top while it has cards', at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones and small tablets, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
+  icons: 'Show icons', sort: 'Order', fields: 'What the table shows', limit: 'How many before "Show all"', empty: 'When nothing matches', follow: 'Follow the search and filters', phoneTop: 'On phones, show at the top while it has cards', at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones and small tablets, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
 };
 const PAGE_MENU_LOOKS: Record<string, string> = { sidebar: 'Sidebar (stacked)', tabs: 'Tabs (side by side)' };
 const ENUM_NAMES: Record<string, string> = {
@@ -40,6 +40,7 @@ const ENUM_NAMES: Record<string, string> = {
   link: 'Open a web link', notifications: 'Open notifications', mentions: 'Open mentions', backlog: 'Open backlog', reviewList: 'Open review list',
   track: 'Track an item', myBoard: 'Open My board', sync: 'Sync now', checklist: 'Checklist',
   page: 'With the page', each: 'Each side on its own', left: 'Left side', right: 'Right side',
+  rows: 'Compact rows', cards: 'Full cards', table: 'Table', board: 'Same as the board', due: 'Due date, soonest first', updated: 'Last updated first', severity: 'Highest severity first',
 };
 const yesNo = (label: string): Field => ({ type: 'radio', label, options: [{ label: 'On', value: true }, { label: 'Off', value: false }] });
 
@@ -56,6 +57,8 @@ function fieldFor(type: string, key: string, p: any): Field | null {
     case 'color': return custom(label, F.ColorField(p.fallback));
     case 'statuses': return custom(label, F.StatusesField);
     case 'conditions': return custom('Only if', F.ConditionsField);
+    case 'filter': return custom('Only if', F.SectionConditionsField);
+    case 'picks': return custom(label, F.PicksField(p.values));
     case 'rules': return custom('Highlight and hide', F.RulesField);
     case 'sources': return custom('What the board tracks', F.SourcesField);
     case 'cardParts': return custom('Card details', F.CardPartsField);
@@ -78,7 +81,8 @@ function defaultFor(p: any): unknown {
     case 'bool': return p.fallback;
     case 'int': return p.fallback;
     case 'color': return p.fallback;
-    case 'statuses': case 'conditions': case 'rules': case 'links': case 'slot': return [];
+    case 'statuses': case 'conditions': case 'filter': case 'rules': case 'links': case 'slot': return [];
+    case 'picks': return [...p.fallback];
     case 'sources': return L.sourcesOf(null);
     case 'cardParts': return Object.fromEntries(L.CARD_PARTS.map((k) => [k, true]));
     case 'columnRef': return 'review';
@@ -106,7 +110,7 @@ const STARTERS: Record<string, Record<string, unknown>> = {
   LinkButton: { label: 'Open', look: 'primary' },
 };
 
-const CATEGORIES: Record<L.Kind, string> = { layout: 'Layout', basic: 'Building blocks', top: 'Top bar', filter: 'Filters', board: 'Board', info: 'Sections' };
+const CATEGORIES: Record<L.Kind, string> = { layout: 'Layout', basic: 'Building blocks', top: 'Top bar', filter: 'Filters', board: 'Board', data: 'Data', info: 'Sections' };
 
 // The page as a whole: its design (theme, font, background, …) and the presets.
 function PageRoot({ children, look, editing }: { children: ReactNode; look: L.Look; editing: boolean }) {

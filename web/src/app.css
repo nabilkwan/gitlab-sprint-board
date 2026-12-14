@@ -330,3 +330,19 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
 .pg-moves { display: flex; gap: 2px; }
 @media (max-width: 700px) { .pg-list li { grid-template-columns: 1fr 1fr; } }
 .page-root > .page-menu.look-tabs { padding: 6px 20px 0; }
+
+/* Card list: rows, full cards or a table, and "Show all" under them. */
+.list-col { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.blk-cards { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.blk-more { margin: 2px 8px 8px; align-self: flex-start; }
+.blk-cardtable td.f-title { min-width: 180px; }
+.blk-cardtable td.f-ref, .blk-cardtable td.f-due, .blk-cardtable td.f-updated, .blk-cardtable td.f-column { white-space: nowrap; }
+.blk-cardtable .due { margin-left: 0; }
+/* On phones a table becomes one block per card: its cells wrap under each other. */
+@media (max-width: 760px) {
+  .blk-cardtable thead { display: none; }
+  .blk-cardtable tr { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .blk-cardtable td { padding: 0; border: 0; font-size: 12px; color: var(--text-2); }
+  .blk-cardtable td:empty { display: none; }
+  .blk-cardtable td.f-title { order: 9; flex-basis: 100%; min-width: 0; font-size: 13px; color: var(--text); }
+}

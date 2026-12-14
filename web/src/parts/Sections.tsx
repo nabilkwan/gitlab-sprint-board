@@ -1,7 +1,8 @@
 // Sections you can add anywhere on the page: counters, notifications, mentions, lists, notes, links and text.
 import { useEffect, useRef, useState } from 'react';
-import { COMPONENTS, type Style } from '../../../shared/layout.ts';
-import { S, columnMeta, liveMRs, listRows, openDrawer, saveNodeProps, toast, useStore } from '../store.ts';
+import { COMPONENTS, contextFor, type Condition, type Style } from '../../../shared/layout.ts';
+import { S, columnMeta, layoutNow, liveMRs, listRows, openDrawer, saveNodeProps, sectionCards, toast, useStore } from '../store.ts';
+import { Card } from '../board/Card.tsx';
 import { N, NotifList } from '../notifications.tsx';
 import { ago, Avatar, cx, fullDate, ICONS, shortProject, shortRef, StatusIcon } from '../lib/util.tsx';
 import { Part, type PuckBits } from './Part.tsx';
@@ -114,6 +115,82 @@ export function DueSoonPart(p: Base & { days: number }) {
             <span className="t">{i.title}</span>
           </Item>
         ))}</ul>
+      )}
+    </Section>
+  );
+}
+
+// "2 days late", "today", "in 3 days" for a YYYY-MM-DD date, counted from the board's today.
+function dueWords(day: string, today: string) {
+  const d = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 864e5);
+  return { d, text: d < 0 ? `${-d} day${d === -1 ? '' : 's'} late` : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days` };
+}
+const firstDue = (c: any): string | null => c.issues.filter((i: any) => i.state !== 'closed' && i.dueDate).map((i: any) => i.dueDate).sort()[0] || null;
+const refOf = (c: any) => shortRef(c.issues[0]?.ref || c.mrs[0]?.ref || '');
+
+function Due({ card, today }: { card: any; today: string }) {
+  const day = firstDue(card);
+  if (!day) return null;
+  const { d, text } = dueWords(day, today);
+  return <span className={cx('due', d < 0 ? 'late' : d <= 2 && 'soon')} title={`Due ${day}`}>{text}</span>;
+}
+function ColumnChip({ card }: { card: any }) {
+  const m = columnMeta()[card.view?.column];
+  return m ? <span className="list-col"><span className="status-dot" style={{ background: m.color }} />{m.title}</span> : <span className="list-col muted">Not in a column</span>;
+}
+
+const FIELD_HEADS: Record<string, string> = {
+  ref: 'Ref', title: 'Title', column: 'Column', project: 'Project', due: 'Due', milestone: 'Milestone', severity: 'Severity', priority: 'Priority', mrs: 'MRs', reviewers: 'Reviewers', updated: 'Updated',
+};
+function cell(field: string, c: any, today: string) {
+  const live = liveMRs(c);
+  switch (field) {
+    case 'ref': return <span className="ref">{refOf(c)}</span>;
+    case 'title': return c.title;
+    case 'column': return <ColumnChip card={c} />;
+    case 'project': return shortProject(c.issues[0]?.project || c.mrs[0]?.project || '');
+    case 'due': return <Due card={c} today={today} />;
+    case 'milestone': return [...new Set(c.issues.map((i: any) => i.milestone).filter(Boolean))].join(', ');
+    case 'severity': return c.severityLevel ? <span className={`pill sev sev${c.severityLevel}`}>S{c.severityLevel}</span> : null;
+    case 'priority': return c.priority;
+    case 'mrs': return live.map((m) => `!${m.iid}`).join(', ');
+    case 'reviewers': return [...new Set(live.flatMap((m) => m.reviewers))].join(', ');
+    case 'updated': return <time title={fullDate(c.updatedAt)}>{ago(c.updatedAt)}</time>;
+    default: return null;
+  }
+}
+
+type ListProps = Base & { when: Condition[]; look: string; sort: string; fields: string[]; limit: number; empty: string; follow: boolean };
+export function CardListPart(p: ListProps) {
+  useStore();
+  const [all, setAll] = useState(false);
+  const list = sectionCards({ when: p.when || [], sort: p.sort, follow: p.follow });
+  const shown = all ? list : list.slice(0, p.limit);
+  const today = contextFor(layoutNow()).today;
+  const open = (c: any) => { if (!S.editing) openDrawer(c.id); };
+  return (
+    <Section type="CardList" p={p}>
+      {!list.length ? <Empty>{p.empty}</Empty> : p.look === 'cards' ? (
+        <div className="blk-cards">{shown.map((c: any) => <Card key={c.id} card={c} />)}</div>
+      ) : p.look === 'table' ? (
+        <div className="table-wrap"><table className="list-table blk-cardtable">
+          <thead><tr>{p.fields.map((f) => <th key={f}>{FIELD_HEADS[f]}</th>)}</tr></thead>
+          <tbody>{shown.map((c: any) => (
+            <tr key={c.id} className="clickable" tabIndex={0} onClick={() => open(c)} onKeyDown={(e) => { if (e.key === 'Enter') open(c); }}>
+              {p.fields.map((f) => <td key={f} className={`f-${f}`}>{cell(f, c, today)}</td>)}
+            </tr>
+          ))}</tbody>
+        </table></div>
+      ) : (
+        <ul className="blk-list">{shown.map((c: any) => (
+          <Item key={c.id} onClick={() => openDrawer(c.id)}>
+            <span className="row"><span className="ref">{refOf(c)}</span><ColumnChip card={c} /><Due card={c} today={today} /></span>
+            <span className="t">{c.title}</span>
+          </Item>
+        ))}</ul>
+      )}
+      {list.length > p.limit && (
+        <button type="button" className="btn btn-sm btn-ghost blk-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all (${list.length})`}</button>
       )}
     </Section>
   );

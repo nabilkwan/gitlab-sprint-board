@@ -60,17 +60,24 @@ const PLACEHOLDERS: Partial<Record<L.Field, string>> = { label: 'e.g. Type::Bug'
 function ConditionEditor({ c, onChange, onRemove, fields = BOARD_FIELDS }: { c: L.Condition; onChange: (c: L.Condition) => void; onRemove: () => void; fields?: L.Field[] }) {
   const ops = L.FIELDS[c.field];
   const values = L.VALUES[c.field];
-  const setField = (field: L.Field) => onChange({ field, op: L.FIELDS[field][0], value: L.VALUES[field]?.[0] || '' });
+  const setField = (field: L.Field) => onChange({ field, op: L.FIELDS[field][0], value: L.VALUES[field]?.[0] || (field === 'column' ? L.columnsOf(layoutNow())[0]?.id || 'urgent' : '') });
   const valueName = (v: string) => (c.field === 'status' ? L.META[v as L.Status].title : L.VALUE_NAMES[c.field]?.[v] || v);
+  const cols = columnMeta();
+  const columnSelect = c.field === 'column' && (
+    <select value={c.value} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value">
+      {!cols[c.value] && <option value={c.value}>{c.value || 'Pick a column'}</option>}
+      {Object.entries(cols).map(([id, m]) => <option key={id} value={id}>{m.title}</option>)}
+    </select>
+  );
   return (
     <div className="ed-cond">
       <select value={c.field} onChange={(e) => setField(e.target.value as L.Field)} aria-label="What to check">
         {fields.map((f) => <option key={f} value={f}>{L.FIELD_NAMES[f] || words(f)}</option>)}
       </select>
       {ops.length > 1 && <select value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value })} aria-label="How">{ops.map((o) => <option key={o} value={o}>{o === 'atLeast' ? 'is at least' : o}</option>)}</select>}
-      {values
+      {columnSelect || (values
         ? <select value={c.value} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value">{values.map((v) => <option key={v} value={v}>{valueName(v)}</option>)}</select>
-        : <input type="text" value={c.value} maxLength={80} placeholder={PLACEHOLDERS[c.field] || ''} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value" />}
+        : <input type="text" value={c.value} maxLength={80} placeholder={PLACEHOLDERS[c.field] || ''} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Value" />)}
       <button type="button" className="btn btn-sm btn-ghost" title="Remove" onClick={onRemove}>✕</button>
     </div>
   );
@@ -78,16 +85,38 @@ function ConditionEditor({ c, onChange, onRemove, fields = BOARD_FIELDS }: { c: 
 const newCondition = (): L.Condition => ({ field: 'label', op: 'is', value: '' });
 const replace = <T,>(list: T[], i: number, v: T) => list.map((x, j) => (j === i ? v : x));
 
+const ALL_FIELDS = Object.keys(L.FIELDS) as L.Field[];
+
 export function ConditionsField({ value = [], onChange }: FieldProps<L.Condition[]>) {
+  return <Conditions value={value} onChange={onChange} fields={BOARD_FIELDS} none="No conditions: every card with these statuses." />;
+}
+export function SectionConditionsField({ value = [], onChange }: FieldProps<L.Condition[]>) {
+  return <Conditions value={value} onChange={onChange} fields={ALL_FIELDS} none="No conditions: every card on the board." />;
+}
+function Conditions({ value, onChange, fields, none }: { value: L.Condition[]; onChange: (v: L.Condition[]) => void; fields: L.Field[]; none: string }) {
   return (
     <div className="ed-row">
       <div className="ed-label">Only if</div>
-      {value.map((c, i) => <ConditionEditor key={i} c={c} onChange={(v) => onChange(replace(value, i, v))} onRemove={() => onChange(value.filter((_, j) => j !== i))} />)}
-      <div className="ed-sub">{value.length ? 'A card shows here only when all of these are true.' : 'No conditions: every card with these statuses.'}</div>
+      {value.map((c, i) => <ConditionEditor key={i} c={c} fields={fields} onChange={(v) => onChange(replace(value, i, v))} onRemove={() => onChange(value.filter((_, j) => j !== i))} />)}
+      <div className="ed-sub">{value.length ? 'A card shows here only when all of these are true.' : none}</div>
       {value.length < 8 && <button type="button" className="btn btn-sm ed-cond-add" onClick={() => onChange([...value, newCondition()])}>+ Add condition</button>}
     </div>
   );
 }
+
+const PICK_NAMES: Record<string, string> = { ref: 'Ref', mrs: 'MRs', updated: 'Last updated' };
+// Tick the ones to show; they keep the order of the list.
+export const PicksField = (values: readonly string[]) => function Picks({ value = [], onChange, field }: FieldProps<string[]>) {
+  const toggle = (v: string, on: boolean) => { const next = values.filter((x) => (x === v ? on : value.includes(x))); if (next.length) onChange(next); };
+  return (
+    <div className="ed-row">
+      <div className="ed-label">{field?.label}</div>
+      <div className="ed-chips">{values.map((v) => (
+        <label key={v} className="ed-chip"><input type="checkbox" checked={value.includes(v)} onChange={(e) => toggle(v, e.target.checked)} />{PICK_NAMES[v] || words(v)}</label>
+      ))}</div>
+    </div>
+  );
+};
 
 export function RulesField({ value = [], onChange }: FieldProps<L.Rule[]>) {
   return (

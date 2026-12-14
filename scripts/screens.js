@@ -2,7 +2,8 @@
 // Screenshots of the board at a normal amount of work and at a lot of it, for docs/screens.md.
 // Runs the real server and page; only the board, notification and mention data are made up (no GitLab needed).
 //   npm run build && node scripts/screens.js
-// Needs playwright-core with a Chromium it can launch: set PLAYWRIGHT_CORE to its folder if it isn't installed here.
+// Needs playwright-core with a Chromium it can launch: set PLAYWRIGHT_CORE to its folder if it isn't installed here,
+// and CHROMIUM to a browser's path if playwright-core's own isn't downloaded. SHOTS_ONLY=a,b takes only those shots.
 const fs = require('node:fs');
 const path = require('node:path');
 const { startHub } = require('../test/helpers.js');
@@ -32,10 +33,13 @@ const SAYS = ['Can you take another look at this?', 'Left a few comments on the 
 const user = (u) => ({ username: u, name: u[0].toUpperCase() + u.slice(1) });
 let nextIid = 100;
 
+// Set from the item's number, so the random data, and every other screenshot, stays the same.
+const MILESTONES = ['Sprint 12', 'Sprint 12', 'Sprint 13'];
+
 function makeIssue(project, pid, title, extra = {}) {
   const iid = nextIid++;
   return { key: `${pid}#${iid}`, gid: 9000 + iid, projectId: pid, ref: `${project}#${iid}`, project, iid, title, url: '#', state: 'opened',
-    labels: [], milestone: null, othersNotes: [], othersEvents: [], dueDate: null, tracked: false, request: false, ...extra };
+    labels: [], milestone: MILESTONES[iid % 3], othersNotes: [], othersEvents: [], dueDate: null, tracked: false, request: false, ...extra };
 }
 
 function makeMR(project, pid, title, extra = {}) {
@@ -148,6 +152,20 @@ function makeData(level) {
 // What each screenshot shows. open() leaves the page showing it.
 const DESKTOP = { width: 1600, height: 900 };
 const PHONE = { width: 390, height: 844 };
+// Three card lists above the board: due this week as rows, a table, and what is in review as full cards.
+function listsLayout() {
+  const layout = L.defaultLayout('classic');
+  const rule = (field, value) => ({ field, op: L.FIELDS[field][0], value });
+  const list = (id, props) => ({ type: 'CardList', props: { id, style: {}, ...props } });
+  // Inside the main area, so the lists get the same space around them as the board.
+  layout.page.content[2].props.items.unshift({ type: 'Group', props: { id: 'Group-lists', direction: 'row', gap: 'normal', align: 'start', style: {}, items: [
+    list('CardList-due', { title: 'Due this week', when: [rule('due', '7')], sort: 'due', limit: 5, style: { width: 'quarter' } }),
+    list('CardList-table', { title: 'Sprint 12', look: 'table', when: [rule('milestone', 'Sprint 12')], fields: ['ref', 'title', 'column', 'due', 'severity'], limit: 5, style: { width: 'half' } }),
+    list('CardList-review', { title: 'In review', look: 'cards', when: [rule('column', 'review')], limit: 2, style: { width: 'fill' } }),
+  ] } });
+  return L.sanitize(layout);
+}
+
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -156,13 +174,17 @@ const SHOTS = [
   { name: 'review-list', title: 'Review list', template: 'classic', size: DESKTOP, open: (p) => p.click('.topbar button:has-text("Review list")') },
   { name: 'backlog', title: 'Backlog', template: 'classic', size: DESKTOP, open: (p) => p.click('.topbar button:has-text("Backlog")') },
   { name: 'phone', title: 'Phone', template: 'classic', size: PHONE, phone: true },
+  { name: 'lists', title: 'Card lists', layout: listsLayout, size: DESKTOP },
+  { name: 'lists-phone', title: 'Card lists on a phone', layout: listsLayout, size: PHONE, phone: true },
 ];
+// SHOTS_ONLY=lists,lists-phone takes just those.
+const ONLY = process.env.SHOTS_ONLY ? new Set(process.env.SHOTS_ONLY.split(',')) : null;
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const afters = [];
   const h = await startHub({ after: (f) => afters.push(f) }, { tokens: { tok: { id: 1, username: 'me', issues: [] } }, config: { mode: 'public' } });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
   try {
     const first = await browser.newContext();
     const login = await first.newPage();
@@ -176,11 +198,11 @@ async function main() {
     const report = [];
     for (const level of ['normal', 'lots']) {
       const data = makeData(level);
-      for (const shot of SHOTS) {
+      for (const shot of SHOTS.filter((x) => !ONLY || ONLY.has(x.name))) {
         const ctx = await browser.newContext({ storageState, viewport: shot.size, isMobile: !!shot.phone, hasTouch: !!shot.phone, deviceScaleFactor: 1 });
         const page = await ctx.newPage();
         const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-        await page.route(/\/api\/board(\?.*)?$/, (r) => r.fulfill(json({ ...data.board, layout: L.defaultLayout(shot.template) })));
+        await page.route(/\/api\/board(\?.*)?$/, (r) => r.fulfill(json({ ...data.board, layout: shot.layout ? shot.layout() : L.defaultLayout(shot.template) })));
         await page.route(/\/api\/notifications(\?.*)?$/, (r) => r.fulfill(json(data.notifications)));
         await page.route(/\/api\/mentions(\?.*)?$/, (r) => r.fulfill(json(data.mentions)));
         await page.goto(h.origin);

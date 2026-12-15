@@ -8,6 +8,7 @@ const { createSites } = require('./sites');
 const { cleanState } = require('./store');
 
 const { config, token, state, history } = workerData;
+const saves = []; // history saves the main thread hasn't answered yet, oldest first
 const board = createBoard({
   config,
   token,
@@ -15,7 +16,7 @@ const board = createBoard({
     load: () => state,
     save: (s) => parentPort.postMessage({ type: 'save', state: cleanState(s) }),
     loadHistory: () => history,
-    saveHistory: (h) => parentPort.postMessage({ type: 'history', history: h }),
+    saveHistory: (h) => new Promise((ok, no) => { saves.push({ ok, no }); parentPort.postMessage({ type: 'history', history: h }); }),
   },
   // The server owner's log shouldn't show what other people work on.
   log: () => {},
@@ -48,6 +49,7 @@ async function handle({ id, method, url, headers, body }) {
 parentPort.on('message', (m) => {
   if (m.type === 'ping') parentPort.postMessage({ type: 'pong' });
   else if (m.type === 'request') handle(m);
+  else if (m.type === 'historySaved') { const s = saves.shift(); if (m.error) s.no(new Error(m.error)); else s.ok(); }
   else if (m.type === 'close') { requests.get(m.id)?.emit('close'); requests.delete(m.id); }
 });
 board.start();

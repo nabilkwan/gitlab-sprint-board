@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const { gitlabUrl, createSend, readBody, LAYOUT_MAX } = require('./http');
 const Layout = require('./shared/layout.ts');
 const History = require('./history');
@@ -34,14 +34,22 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   }
   // Stores without a place for history keep it only while the board runs.
   let history = History.clean(store.loadHistory?.() ?? null);
-  function recordHistory(cards) {
+  let historyOwed = false;
+  let historyFailing = false;
+  // A save that fails is still owed, so the next sync tries again even if nothing changed. Logged once, not every sync.
+  async function recordHistory(cards) {
     try {
       const r = History.record(history, cards, state.layout || Layout.defaultLayout());
-      if (!r.changed) return;
-      history = r.history;
-      if (!stopped) store.saveHistory?.(history);
+      if (r.changed) { history = r.history; historyOwed = true; }
+      if (!historyOwed || stopped) return;
+      historyOwed = false;
+      await store.saveHistory?.(history);
+      if (historyFailing) log(new Date().toISOString(), 'History is being saved again');
+      historyFailing = false;
     } catch (e) {
-      logError('History not recorded:', e.message);
+      historyOwed = true;
+      if (!historyFailing) logError(new Date().toISOString(), 'History not saved, trying again at each sync:', e.message);
+      historyFailing = true;
     }
   }
   function toggleIn(list, value, on) {
@@ -369,13 +377,24 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
 
   function expandHome(p) { return p.replace(/^~(?=\/|$)/, os.homedir()); }
 
-  function localBranches(projectPath, iid) {
+  // Each clone's branches are read once per sync. A git that is too slow keeps the branches it gave last time.
+  const lastBranches = new Map();
+  let branchReads = new Map();
+  function readBranches(folder) {
+    return new Promise((resolve) => {
+      execFile('git', ['-C', expandHome(folder), 'branch', '--format=%(refname:short)'], { encoding: 'utf8', timeout: 5000, maxBuffer: 10 * 1024 * 1024 }, (e, out) => {
+        if (e?.killed) return resolve(lastBranches.get(folder) || []);
+        const names = e ? [] : out.split('\n').map((s) => s.trim()).filter(Boolean);
+        lastBranches.set(folder, names);
+        resolve(names);
+      });
+    });
+  }
+  async function localBranches(projectPath, iid) {
     const folder = CONFIG.localFolders?.[projectPath];
     if (!folder) return [];
-    try {
-      const out = execFileSync('git', ['-C', expandHome(folder), 'branch', '--list', `${iid}-*`, '--format=%(refname:short)'], { encoding: 'utf8', timeout: 5000 });
-      return out.split('\n').map((s) => s.trim()).filter(Boolean);
-    } catch { return []; }
+    if (!branchReads.has(folder)) branchReads.set(folder, readBranches(folder).catch(() => []));
+    return (await branchReads.get(folder)).filter((b) => b.startsWith(`${iid}-`));
   }
 
   async function remoteBranches(projectId, iid) {
@@ -413,6 +432,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
 
   async function buildBoard() {
     const t0 = Date.now();
+    branchReads = new Map();
     const since = new Date(Date.now() - CONFIG.closedIssueDays * 864e5).toISOString();
     // What the person chose to track (the Board's sources); everything is on except MRs they review.
     const src = Layout.sourcesOf(state.layout);
@@ -665,7 +685,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     } else {
       for (const i of issues) {
         const p = i.references.full.replace(/#\d+$/, '');
-        branches.push(...localBranches(p, i.iid).map((b) => ({ name: b, where: 'local', project: p })));
+        branches.push(...(await localBranches(p, i.iid)).map((b) => ({ name: b, where: 'local', project: p })));
         branches.push(...(await remoteBranches(i.project_id, i.iid)).map((b) => ({ name: b, where: 'remote', project: p })));
       }
       auto = branches.length ? 'inProgress' : 'notStarted';

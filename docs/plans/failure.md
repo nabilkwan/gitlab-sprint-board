@@ -39,8 +39,8 @@ The gaps:
 | One section throws while drawing | That section's box only: "This section couldn't be shown." with a Retry button. The rest of the page works. | Retry, or the next data update redraws it |
 | One card, the card panel or a dialog throws | That card, panel or dialog says it couldn't be shown, with Retry (and Close on the panel and dialogs). Other cards and sections work. | Retry, or the next data update redraws it |
 | A board's worker crashes or hangs | "Reconnecting…" (the browser's existing retry) | A new worker starts on the next request. After 3 crashes in 10 minutes it is paused for 10 minutes (as today). |
-| History can't be saved | Nothing; the board works | Saved again on the next sync. Logged once, not every time. |
-| `git` is slow or missing | That card's branch shows a moment later, or not at all | The lookup runs without blocking the board |
+| History can't be saved | Nothing; the board works, and on the hub so does everyone else's | Saved again at each sync, even if nothing changed. One log line when it starts failing and one when it works again. |
+| `git` is slow or missing | The board keeps answering. A slow `git` keeps the branches it found last time; a missing or failing one means no local branch. | Asked again at each sync, once per clone, with a 5-second limit |
 | Board server unreachable from the browser | "Can't reach the board server yet. Retrying in 30s…" (as today) | Browser backoff, already in place |
 
 ## Backoff to GitLab

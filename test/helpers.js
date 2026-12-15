@@ -137,7 +137,7 @@ async function startHub(t, { tokens = {}, dataDir, config: extra = {}, lookup, f
     for (const a of approvers) await a.post('/api/hub/approve', { id: device.id, code });
     return m;
   }
-  return { hub, port, origin, dir, close, machine, founder, pending, admit, tick: (ms) => { clock += ms; } };
+  return { hub, port, origin, dir, gitlab: gitlab.url, close, machine, founder, pending, admit, tick: (ms) => { clock += ms; } };
 }
 
 module.exports = { mrFor, startHub, fakeGitlab, issue, note };

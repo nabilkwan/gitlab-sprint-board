@@ -147,13 +147,23 @@ function createWorlds({ config, dir, now, members, sites, keys }) {
       });
       w = { worker, owner: device.id, usedAt: now(), calls: new Map(), lastId: 0, heard: Date.now() };
       const mine = () => open.get(key) === w;
+      const failing = new Set();
+      // Returns what went wrong, or null. Logged once until a save works again.
+      const keep = (what, save) => {
+        try { save(); failing.delete(what); return null; } catch (e) {
+          if (!failing.has(what)) console.error(new Date().toISOString(), `A board's ${what} can't be saved: ${e.code || e.name}`);
+          failing.add(what);
+          return e.code || e.name;
+        }
+      };
       worker.on('error', (e) => { if (mine()) crashed(key, e.code || e.name); });
       worker.on('exit', () => { if (mine()) crashed(key, 'exit'); });
       worker.on('message', (m) => {
         if (!mine()) return;
         w.heard = Date.now();
-        if (m.type === 'save') store.save(m.state);
-        if (m.type === 'history') store.saveHistory(History.clean(m.history));
+        // A disk that can't be written to must not stop the hub: this thread serves everyone's board.
+        if (m.type === 'save') keep('changes', () => store.save(m.state));
+        if (m.type === 'history') worker.postMessage({ type: 'historySaved', error: keep('history', () => store.saveHistory(History.clean(m.history))) });
         if (m.type === 'unauthorized') signOut(device);
         const c = w.calls.get(m.id);
         if (!c) return;

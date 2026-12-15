@@ -29,7 +29,7 @@ export function Boundary({ watch = [], failed, children }: { watch?: unknown[]; 
 
 export function FailedNote({ what, retry, onClose }: { what: string; retry: () => void; onClose?: () => void }) {
   return (
-    <div className="failed" role="alert">
+    <div className="failed-note" role="alert">
       <p>{what} couldn't be shown.</p>
       <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); retry(); }}>Retry</button>
       {onClose && <button type="button" className="btn btn-sm" onClick={onClose}>Close</button>}

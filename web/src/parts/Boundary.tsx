@@ -38,13 +38,15 @@ export function FailedNote({ what, retry, onClose }: { what: string; retry: () =
 }
 
 // One part of the page. The failed box keeps the part's place, size and drag handle, so it can still be edited or removed.
-export function PartBoundary({ type, p, children }: { type: string; p: { id: string; style?: Style; puck?: PuckBits }; children: ReactNode }) {
+// draw is called on every board change, so a part that reads the board shows the latest.
+export function PartBoundary({ type, p, draw }: { type: string; p: { id: string; style?: Style; puck?: PuckBits }; draw: () => ReactNode }) {
+  useStore();
   const settings = Object.values(p).filter((v) => v !== p.puck && typeof v !== 'function');
   return (
     <Boundary watch={settings} failed={(retry) => (
       <Part type={type} id={p.id} style={p.style} puck={p.puck} className="blk part-failed" label={COMPONENTS[type].name}>
         <FailedNote what={COMPONENTS[type].name} retry={retry} />
       </Part>
-    )}>{children}</Boundary>
+    )}>{draw()}</Boundary>
   );
 }

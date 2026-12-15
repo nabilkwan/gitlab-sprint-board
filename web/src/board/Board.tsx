@@ -116,6 +116,8 @@ export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProp
       if (best && best.col !== S.laneTab) set({ laneTab: best.col });
     }, 120);
   }
+  // It reads only refs and S, so the first one serves every draw, and the columns aren't rebuilt for a new one.
+  const onScroll = useRef(followSwipe).current;
 
   if (firstBoard && firstBoard !== id) {
     return <Part type="Board" id={id} style={style} puck={puck} className="blk"><div className="blk-empty">A page shows one board. Remove this one; the first board stays.</div></Part>;
@@ -135,7 +137,7 @@ export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProp
               ))}
             </nav>
           )}
-          <Columns as={LanesBox} ref={lanesRef} className={cx('lanes', S.editing && 'lanes-edit')} style={{ '--lanes': saved.length || 1 } as CSSProperties} onScroll={followSwipe} minEmptyHeight={120} />
+          <Columns as={LanesBox} ref={lanesRef} className={cx('lanes', S.editing && 'lanes-edit')} style={{ '--lanes': saved.length || 1 } as CSSProperties} onScroll={onScroll} minEmptyHeight={120} />
         </div>
       </div>
     </Part>

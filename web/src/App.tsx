@@ -1,6 +1,6 @@
 // The whole page: the person's own page (or the editor while editing), and the side panel, dialogs and
 // pop-ups that open over it.
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Render } from '@puckeditor/core';
 import * as L from '../../shared/layout.ts';
 import { S, closeDrawer, columnMeta, layoutNow, load, openDialog, set, slugFromHash, syncNow, useStore } from './store.ts';
@@ -61,7 +61,7 @@ function useKeys() {
 // The address picks the page: #/reviews shows the page with that address, anything else the home page.
 function usePageAddress() {
   useEffect(() => {
-    const follow = () => { set({ slug: slugFromHash() }); document.querySelector('.page-root')?.scrollTo(0, 0); };
+    const follow = () => { set({ slug: slugFromHash(), pick: null }); document.querySelector('.page-root')?.scrollTo(0, 0); };
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
@@ -87,6 +87,12 @@ function OutageBar() {
   );
 }
 
+// Puck makes new components for every slot each time it draws, which would empty open tabs and drop the keyboard
+// focus. So the page is drawn only when it changes; on board changes each part draws itself (PartBoundary).
+const PageView = memo(function PageView({ page }: { page: L.Page }) {
+  return <Render config={config} data={page as any} />;
+});
+
 export function App() {
   useStore();
   useColors();
@@ -95,7 +101,7 @@ export function App() {
   return (
     <>
       <OutageBar />
-      {S.editing ? <Editor /> : <Render key={S.slug} config={config} data={L.pageAt(S.layout, S.slug).page as any} />}
+      {S.editing ? <Editor /> : <PageView key={S.slug} page={L.pageAt(S.layout, S.slug).page} />}
       <Drawer />
       <Dialogs />
       {/* A pop-up that can't be drawn is skipped; the bell still lists it. */}

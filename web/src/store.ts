@@ -217,6 +217,9 @@ export function listRows(col: string) {
 
 // ---------- loading ----------
 
+// An unchanged page stays the same object, so a sync doesn't rebuild the parts on it.
+const keepLayout = (next: L.Layout) => { if (JSON.stringify(next) !== JSON.stringify(S.layout)) S.layout = next; };
+
 let retryTimer: ReturnType<typeof setTimeout>;
 // manual = the person pressed Sync. Background polls stay quiet.
 export async function load(force = false, manual = force) {
@@ -230,7 +233,7 @@ export async function load(force = false, manual = force) {
     // While the editor is open its unsaved page stays on screen.
     if (!S.editing) {
       // A page that can't be drawn must never stop the board from loading.
-      try { S.layout = L.sanitize(board.layout); } catch (e) {
+      try { keepLayout(L.sanitize(board.layout)); } catch (e) {
         console.error(e);
         S.layout = L.defaultLayout();
         toast("Your saved board couldn't be shown, so the default board is showing. Edit board and Save to fix it.", true);

@@ -1,6 +1,6 @@
 // The Puck setup: every part in shared/layout.ts COMPONENTS, with its settings fields and how it draws.
 // The same setup draws the page normally (<Render>) and in the editor (<Puck>).
-import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import type { Config, Field } from '@puckeditor/core';
 import * as L from '../../../shared/layout.ts';
 import { BoardPart, ColumnPart, UrgentPart } from '../board/Board.tsx';
@@ -115,6 +115,25 @@ const STARTERS: Record<string, Record<string, unknown>> = {
 
 const CATEGORIES: Record<L.Kind, string> = { layout: 'Layout', basic: 'Building blocks', top: 'Top bar', filter: 'Filters', board: 'Board', data: 'Data', info: 'Sections' };
 
+// Puck makes new components for the slots inside a slot each time that slot draws, so on the page (not in the
+// editor) a slot draws again only when what it is given changes.
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && Object.getPrototypeOf(v) === Object.prototype;
+function sameProps(a: Record<string, unknown>, b: Record<string, unknown>, nested = true): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => Object.is(a[k], b[k]) || (nested && k === 'style' && isPlain(a[k]) && isPlain(b[k]) && sameProps(a[k], b[k], false)));
+}
+const steady = new WeakMap<object, ComponentType<any>>();
+function steadySlots(props: Record<string, unknown>, slots: string[]) {
+  const out = { ...props };
+  for (const key of slots) {
+    const slot = props[key];
+    if (typeof slot !== 'function') continue;
+    if (!steady.has(slot)) steady.set(slot, memo(slot as ComponentType<any>, (a, b) => sameProps(a, b)));
+    out[key] = steady.get(slot);
+  }
+  return out;
+}
+
 // The page as a whole: its design (theme, font, background, …) and the presets.
 function PageRoot({ children, look, editing }: { children: ReactNode; look: L.Look; editing: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -155,6 +174,7 @@ export const config: Config = {
     for (const [key, p] of Object.entries(spec.props)) defaultProps[key] = defaultFor(p);
     Object.assign(defaultProps, STARTERS[type]);
     const Comp = RENDER[type];
+    const slots = Object.keys(spec.props).filter((key) => spec.props[key].kind === 'slot');
     return [type, {
       label: spec.name,
       // Parts draw their own box and take Puck's drag handle on it, so the editor shows the page as it is.
@@ -163,7 +183,7 @@ export const config: Config = {
       defaultProps,
       // Every page keeps a way back into the editor.
       ...(type === 'MenuButton' ? { permissions: { delete: false, duplicate: false } } : {}),
-      render: ({ puck, editMode: _e, columnSet: _c, ...props }: any) => <PartBoundary type={type} p={{ ...props, puck }}><Comp {...props} puck={puck} /></PartBoundary>,
+      render: ({ puck, editMode: _e, columnSet: _c, ...props }: any) => <PartBoundary type={type} p={{ ...props, puck }} draw={() => <Comp {...(puck?.isEditing ? props : steadySlots(props, slots))} puck={puck} />} />,
     }];
   })),
 };

@@ -2,7 +2,7 @@
 // every change redraws the parts that use it.
 import { useSyncExternalStore } from 'react';
 import * as L from '../../shared/layout.ts';
-import { api, setShortNames, shortRef } from './lib/util.tsx';
+import { api, setShortNames, shortRef, shortTime } from './lib/util.tsx';
 
 const POLL_MS = 60 * 1000;
 const RETRY_MS = [5000, 15000, 30000, 60000];
@@ -39,6 +39,8 @@ export const S = {
   lastSync: 0,
   live: false,
   loadError: '',
+  // GitLab isn't answering: the board shown is the last good one. at = when this page heard, for the countdown.
+  outage: null as null | { since: string; retryInSeconds: number; reason: string; at: number },
   focus: null as null | 'needs' | 'failed' | 'new',
   pick: null as CardPick | null,
   cardsDialog: null as CardPick | null,
@@ -237,6 +239,8 @@ export async function load(force = false, manual = force) {
     S.lastSync = Date.now();
     S.failures = 0;
     S.loadError = '';
+    S.outage = board.outage ? { ...board.outage, at: Date.now() } : null;
+    if (manual && board.outage) toast(`GitLab isn't answering, so this is the board from ${shortTime(board.generatedAt)}.`, true);
     if (S.drawer.cardId && !cardById(S.drawer.cardId)) closeDrawer();
   } catch (e: any) {
     // Usually a moment when the service restarts or the network drops: retry on a backoff instead of waiting for the next poll.
@@ -289,6 +293,12 @@ export function startPolling() {
     load(false, false);
     loadMentions(false);
     window.dispatchEvent(new Event('board:notifications'));
+  });
+  es.addEventListener('outage', (e) => {
+    const o = JSON.parse((e as MessageEvent).data);
+    set({ outage: o ? { ...o, at: Date.now() } : null });
+    // GitLab is back: fetch the fresh board.
+    if (!o) load(false, false);
   });
   es.onerror = () => set({ live: false });
   window.addEventListener('board:sync', () => syncNow());

@@ -1,9 +1,10 @@
 // The whole page: the person's own page (or the editor while editing), and the side panel, dialogs and
 // pop-ups that open over it.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Render } from '@puckeditor/core';
 import * as L from '../../shared/layout.ts';
-import { S, closeDrawer, columnMeta, layoutNow, load, openDialog, set, slugFromHash, useStore } from './store.ts';
+import { S, closeDrawer, columnMeta, layoutNow, load, openDialog, set, slugFromHash, syncNow, useStore } from './store.ts';
+import { ICONS, shortTime } from './lib/util.tsx';
 import { N, NotifPopups, setN } from './notifications.tsx';
 import { config } from './editor/config.tsx';
 import { Editor } from './editor/Editor.tsx';
@@ -65,6 +66,26 @@ function usePageAddress() {
   }, []);
 }
 
+// Shown while GitLab isn't answering: the board on screen is the last good one, and the server tries again on its own.
+function OutageBar() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!S.outage) return;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [S.outage]);
+  if (!S.outage) return null;
+  const left = Math.ceil(S.outage.retryInSeconds - (Date.now() - S.outage.at) / 1000);
+  const next = left > 0 ? `Next try in ${left < 60 ? `${left}s` : `${Math.ceil(left / 60)} min`}.` : 'Trying again now…';
+  return (
+    <div className="outage-bar" role="status">
+      {ICONS.warning}
+      <span>GitLab isn't answering{S.board ? `. Showing the board from ${shortTime(S.board.generatedAt)}` : ''}. {next}</span>
+      <button type="button" className="btn" disabled={S.loading} onClick={() => syncNow()}>Try now</button>
+    </div>
+  );
+}
+
 export function App() {
   useStore();
   useColors();
@@ -72,6 +93,7 @@ export function App() {
   usePageAddress();
   return (
     <>
+      <OutageBar />
       {S.editing ? <Editor /> : <Render key={S.slug} config={config} data={L.pageAt(S.layout, S.slug).page as any} />}
       <Drawer />
       <Dialogs />

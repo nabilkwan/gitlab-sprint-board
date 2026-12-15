@@ -27,6 +27,13 @@ export function ago(iso?: string | null) {
   if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
   return new Date(iso).toLocaleDateString();
 }
+// 10:42 today, or 12 Dec, 10:42 on another day.
+export function shortTime(iso?: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
+}
 export const fullDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : '');
 export function dur(sec?: number | null) {
   if (sec == null) return '';

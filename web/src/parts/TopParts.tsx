@@ -153,7 +153,7 @@ export function SyncButtonPart(p: Btn) {
     + (S.live ? '\nLive: changes in GitLab show up within about 20 seconds.' : '\nLive updates not connected; checking every minute.');
   return (
     <Part type="SyncButton" id={p.id} style={p.style} puck={p.puck} as="div" className="top-btn fold">
-      <button className={cx('btn btn-primary sync-btn', S.loading && 'spinning', S.failures > 0 && 'btn-warn', S.live && 'live')} disabled={S.loading} type="button" title={title} aria-label={p.showLabel ? undefined : text}
+      <button className={cx('btn btn-primary sync-btn', S.loading && 'spinning', (S.failures > 0 || S.outage) && 'btn-warn', S.live && 'live')} disabled={S.loading} type="button" title={title} aria-label={p.showLabel ? undefined : text}
         onClick={(e) => { e.stopPropagation(); if (!S.editing) syncNow(); }}>
         {ICONS.sync}{p.showLabel && <span>{text}</span>}
       </button>

@@ -56,7 +56,8 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   const gate = Backoff.createGate({
     now, random,
     onDown: (s) => logError(new Date(now()).toISOString(), `GitLab isn't answering (${s.reason}); trying again in ${Math.round((s.nextAt - now()) / 1000)}s`),
-    onBack: (s) => log(new Date(now()).toISOString(), `GitLab is back after ${Math.round(s.downFor / 1000)}s, ${s.tries} failed tries`),
+    onFail: () => broadcast('outage', outage()),
+    onBack: (s) => { log(new Date(now()).toISOString(), `GitLab is back after ${Math.round(s.downFor / 1000)}s, ${s.tries} failed tries`); broadcast('outage', null); },
   });
   function waitForGitlab() {
     if (gate.ready()) return;
@@ -733,16 +734,31 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   }
 
   async function getBoard(force) {
-    if (!force && boardCache && Date.now() - boardCache.at < BOARD_TTL_MS) return boardCache.data;
+    if (!force && boardCache && now() - boardCache.at < BOARD_TTL_MS) return boardCache.data;
     if (!boardPromise) {
       if (!force) waitForGitlab();
       boardPromise = buildBoard()
-        .then((data) => { boardCache = { at: Date.now(), data }; recordHistory(data.cards); return data; })
+        .then((data) => { boardCache = { at: now(), data }; recordHistory(data.cards); return data; })
         .finally(() => { boardPromise = null; });
     }
     return boardPromise;
   }
-  function invalidate() { boardCache = null; }
+  // Kept as the last good board, shown while GitLab is down.
+  function invalidate() { if (boardCache) boardCache.at = -Infinity; }
+  // While GitLab is down a page gets the last good board instead of an error, and is told so.
+  async function boardOrLastGood() {
+    try {
+      return await getBoard(false);
+    } catch (e) {
+      if (!boardCache || !gate.status().down) throw e;
+      return boardCache.data;
+    }
+  }
+  function outage() {
+    const s = gate.status();
+    if (!s.down) return null;
+    return { since: new Date(s.since).toISOString(), retryInSeconds: Math.max(0, Math.ceil((s.nextAt - now()) / 1000)), reason: s.reason };
+  }
 
   // ---------- MR detail (comments + pipeline) ----------
 
@@ -1133,8 +1149,12 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     const p = url.pathname;
     if (req.method === 'GET' && p === '/api/board') {
       // Sync goes through the shared refresh so every open tab updates too.
-      if (url.searchParams.get('refresh') === '1' && Date.now() - lastSync > 3000) { lastSync = Date.now(); await refreshAll('sync'); }
-      return send(res, 200, { ...await getBoard(false), layout: state.layout || null });
+      if (url.searchParams.get('refresh') === '1' && Date.now() - lastSync > 3000) {
+        lastSync = Date.now();
+        try { await refreshAll('sync'); } catch (e) { if (!boardCache || !gate.status().down) throw e; }
+      }
+      const board = await boardOrLastGood();
+      return send(res, 200, { ...board, layout: state.layout || null, outage: outage() });
     }
     if (req.method === 'GET' && p === '/api/history') return send(res, 200, { timeZone: Layout.timeZoneOf(state.layout), ...history });
     if (req.method === 'GET' && p === '/api/events') return openEvents(req, res);

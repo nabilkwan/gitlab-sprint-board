@@ -56,9 +56,9 @@ const mrFor = (iid, title, reviewer, author = 'carol') => ({
 
 const note = (body, username = 'someone') => ({ id: 1, body, system: false, created_at: '2026-12-01T00:00:00Z', author: { username, name: username } });
 
-async function startHub(t, { tokens = {}, dataDir, config: extra = {}, lookup } = {}) {
+async function startHub(t, { tokens = {}, dataDir, config: extra = {}, lookup, fault } = {}) {
   const { createHub } = require('../hub');
-  const gitlab = await fakeGitlab(tokens);
+  const gitlab = await fakeGitlab(tokens, { fault });
   const dir = dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'hub-'));
   let clock = 0;
   const config = { ...require('../hub.config.example.json'), gitlabs: [gitlab.url], live: false, ...extra };

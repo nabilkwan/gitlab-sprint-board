@@ -192,9 +192,17 @@ const SHOTS = [
   { name: 'lists-phone', title: 'Card lists on a phone', layout: listsLayout, size: PHONE, phone: true },
   { name: 'counters', title: 'Counters', layout: countersLayout, size: DESKTOP },
   { name: 'counters-phone', title: 'Counters on a phone', layout: countersLayout, size: PHONE, phone: true },
+  { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
+  { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];
 // SHOTS_ONLY=lists,lists-phone takes just those.
 const ONLY = process.env.SHOTS_ONLY ? new Set(process.env.SHOTS_ONLY.split(',')) : null;
+
+// The board from 12 minutes ago, with GitLab down for 9 of them.
+function outageBoard() {
+  const at = (min) => new Date(Date.now() - min * 60 * 1000).toISOString();
+  return { generatedAt: at(12), outage: { since: at(9), retryInSeconds: 40, reason: 'HTTP 503' } };
+}
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
@@ -218,7 +226,7 @@ async function main() {
         const ctx = await browser.newContext({ storageState, viewport: shot.size, isMobile: !!shot.phone, hasTouch: !!shot.phone, deviceScaleFactor: 1 });
         const page = await ctx.newPage();
         const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-        await page.route(/\/api\/board(\?.*)?$/, (r) => r.fulfill(json({ ...data.board, layout: shot.layout ? shot.layout() : L.defaultLayout(shot.template) })));
+        await page.route(/\/api\/board(\?.*)?$/, (r) => r.fulfill(json({ ...data.board, layout: shot.layout ? shot.layout() : L.defaultLayout(shot.template), ...(shot.outage && outageBoard()) })));
         await page.route(/\/api\/notifications(\?.*)?$/, (r) => r.fulfill(json(data.notifications)));
         await page.route(/\/api\/mentions(\?.*)?$/, (r) => r.fulfill(json(data.mentions)));
         await page.goto(h.origin);

@@ -104,3 +104,12 @@ test('a try that never reports back frees the gate after 90 seconds', () => {
   clock.t = 101 * S;
   assert.equal(gate.ready(), true);
 });
+
+test('each counted failure is reported, so pages can show the next try', () => {
+  const fails = [];
+  const { clock, gate } = gateAt(0, { onFail: (s) => fails.push(s.tries) });
+  gate.failed(0);
+  gate.failed(0);
+  clock.t = 10 * S; gate.ready(); gate.failed(clock.t);
+  assert.deepEqual(fails, [1, 2]);
+});

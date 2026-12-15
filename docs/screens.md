@@ -95,6 +95,16 @@ On a phone a row of counters wraps two to a line:
 |---|---|
 | ![Counters on a phone, normal](screens/counters-phone-normal.png) | ![Counters on a phone, a lot](screens/counters-phone-lots.png) |
 
+## GitLab isn't answering
+
+While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and
+offers Try now. The Sync button turns amber. The bar goes away by itself once GitLab answers.
+
+| Normal | A lot |
+|---|---|
+| ![GitLab isn't answering, normal](screens/outage-normal.png) | ![GitLab isn't answering, a lot](screens/outage-lots.png) |
+| ![GitLab isn't answering on a phone, normal](screens/outage-phone-normal.png) | ![GitLab isn't answering on a phone, a lot](screens/outage-phone-lots.png) |
+
 ## Where "a lot" starts to feel like too much
 
 - **Top bar:** with big counts and badges it no longer fits on one line at 1600 px and wraps to two, pushing the page down.

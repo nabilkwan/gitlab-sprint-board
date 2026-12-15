@@ -35,10 +35,11 @@ type GateOptions = WaitOptions & {
   now?: () => number;
   retryAfterCapMs?: number;
   onDown?: (s: GateStatus) => void;
+  onFail?: (s: GateStatus) => void;
   onBack?: (s: GateStatus) => void;
 };
 
-export function createGate({ now = Date.now, retryAfterCapMs = RETRY_AFTER_CAP_MS, onDown = () => {}, onBack = () => {}, ...wait }: GateOptions = {}) {
+export function createGate({ now = Date.now, retryAfterCapMs = RETRY_AFTER_CAP_MS, onDown = () => {}, onFail = () => {}, onBack = () => {}, ...wait }: GateOptions = {}) {
   let since: number | null = null;
   let tries = 0;
   let nextAt = 0;
@@ -68,6 +69,7 @@ export function createGate({ now = Date.now, retryAfterCapMs = RETRY_AFTER_CAP_M
       const ms = Math.max(waitFor(tries, wait), Math.min(askedMs, retryAfterCapMs));
       nextAt = t + ms;
       if (since === null) { since = t; onDown(status()); }
+      onFail(status());
     },
     succeeded(): void {
       if (since === null) return;

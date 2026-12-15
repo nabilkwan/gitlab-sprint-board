@@ -301,7 +301,7 @@ A rebuild only re-reads MRs and work items whose `updated_at` changed (MRs with 
 
 Typical delay: a couple of seconds for changes the live channel announces, up to `quickCheckSeconds` for the rest.
 
-When GitLab times out, refuses connections, or answers 5xx or 429, the change check, full refresh and live rebuilds all hold back: the next try waits 10s, then 20s, 40s and so on up to 5 minutes, each spread randomly between half and all of that, and at least as long as GitLab's `Retry-After` (up to 15 minutes). Sync tries at once. The server logs one line when GitLab stops answering and one when it is back. See `docs/plans/failure.md`.
+When GitLab times out, refuses connections, or answers 5xx or 429, the change check, full refresh and live rebuilds all hold back: the next try waits 10s, then 20s, 40s and so on up to 5 minutes, each spread randomly between half and all of that, and at least as long as GitLab's `Retry-After` (up to 15 minutes). Sync tries at once. Meanwhile pages keep the last good board, with a bar saying how old it is and when the next try is; it goes away by itself once GitLab answers. The server logs one line when GitLab stops answering and one when it is back. See `docs/plans/failure.md`.
 
 Observed on GitLab 19.6: opening an MR, comments on work items and label changes arrive live; closing an MR and brand-new work items don't. `GET /api/live` shows event counts per type, and each event is logged. Set `"live": false` to switch the live channel off.
 

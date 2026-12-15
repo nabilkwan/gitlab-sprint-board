@@ -8,12 +8,12 @@ const { fakeGitlab, issue } = require('./helpers');
 const S = 1000;
 
 // Calls one board endpoint the way the servers do, without a network.
-function call(board, method, path) {
+function call(board, method, path, body) {
   return new Promise((resolve, reject) => {
     let status = 0;
     let out = '';
     const res = { headersSent: false, writeHead: (s) => { status = s; res.headersSent = true; }, write: (x) => { out += x; }, end: (x) => { if (x) out += x; resolve({ status, data: JSON.parse(out || 'null') }); }, setHeader() {} };
-    const req = { method, headers: { host: 'board.test', origin: 'http://board.test' }, on() {}, async* [Symbol.asyncIterator]() {} };
+    const req = { method, headers: { host: 'board.test', origin: 'http://board.test', 'content-type': 'application/json' }, on() {}, async* [Symbol.asyncIterator]() { if (body) yield JSON.stringify(body); } };
     board.handleApi(req, res, new URL(path, 'http://board.test')).catch((e) => resolve({ status: e.status || 500, error: e }));
   });
 }
@@ -128,4 +128,60 @@ test('a page load during a wait answers at once without calling GitLab', async (
   const r = await call(board, 'GET', '/api/board');
   assert.equal(r.status, 503);
   assert.equal(gitlab.hits, before);
+});
+
+// A board that loaded once, then lost GitLab, with its cached board past its time limit.
+async function loadedThenDown(t) {
+  const s = await setup(t);
+  const first = await call(s.board, 'GET', '/api/board');
+  assert.equal(first.status, 200);
+  assert.equal(first.data.outage, null);
+  s.health.fault = { status: 503 };
+  await tryRefresh(s.board);
+  s.clock.t += 5 * 60 * S;
+  return { ...s, first };
+}
+
+test('during an outage a page load gets the last good board, its age and the next try', async (t) => {
+  const { gitlab, board, first } = await loadedThenDown(t);
+  const r = await call(board, 'GET', '/api/board');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.cards[0].title, 'One');
+  assert.equal(r.data.generatedAt, first.data.generatedAt, 'the old board, with its own time');
+  assert.ok(r.data.outage.since, 'when GitLab stopped answering');
+  assert.equal(typeof r.data.outage.retryInSeconds, 'number');
+  assert.ok(r.data.outage.retryInSeconds >= 0);
+  // That load was the one try after the wait; the next one waits again.
+  const hits = gitlab.hits;
+  const again = await call(board, 'GET', '/api/board');
+  assert.equal(again.status, 200);
+  assert.equal(gitlab.hits, hits);
+  assert.ok(again.data.outage.retryInSeconds > 0);
+});
+
+test('Sync during an outage still answers with the last good board', async (t) => {
+  const { board } = await loadedThenDown(t);
+  const r = await call(board, 'GET', '/api/board?refresh=1');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.cards[0].title, 'One');
+  assert.ok(r.data.outage);
+});
+
+test('a change that needs a rebuild keeps the last good board during an outage', async (t) => {
+  const { board } = await loadedThenDown(t);
+  const c = (await call(board, 'GET', '/api/board')).data.cards[0];
+  // Splitting asks for a rebuild, which can't happen now.
+  assert.equal((await call(board, 'POST', '/api/split', { type: 'issue', ref: c.issues[0].ref, on: true })).status, 200);
+  const r = await call(board, 'GET', '/api/board');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.cards.length, 1);
+});
+
+test('once GitLab is back the outage note goes away', async (t) => {
+  const { health, clock, board } = await loadedThenDown(t);
+  health.fault = null;
+  clock.t += 10 * 60 * S;
+  const r = await call(board, 'GET', '/api/board?refresh=1');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.outage, null);
 });

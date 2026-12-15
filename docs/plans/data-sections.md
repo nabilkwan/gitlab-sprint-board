@@ -37,7 +37,8 @@ Delivered in this order, one commit each. Every step: tests first, a browser che
 5. **Due timeline:** a strip of days with an Overdue lane on the left and today marked; 7, 14 (default) or 30 days;
    buckets (Overdue / Today / This week / Later) on phones. The Due soon list stays.
 6. **Waiting on:** two modes. *I'm waiting on others*: your open MRs by reviewer who hasn't approved, plus unresolved
-   threads from others. *Others are waiting on me*: MRs you review that need you, and comments addressed to you.
+   threads where you spoke last. *Others are waiting on me*: MRs you review that need you, threads where the other
+   person spoke last, and comments addressed to you.
    Grouped by person, longest first, "quiet for 3d" from last activity (GitLab gives no review-requested time).
 7. **Pinned card:** up to 5 cards picked by `#iid` / `!iid` with a search picker; shown as full cards. Finished ones
    stay, marked Done; ones no longer on the board show "Not on your board any more" with their link.

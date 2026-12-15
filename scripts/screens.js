@@ -46,7 +46,7 @@ function makeMR(project, pid, title, extra = {}) {
   const iid = nextIid++;
   return { key: `${pid}!${iid}`, gid: 7000 + iid, ref: `${project}!${iid}`, homeRefs: [], project, projectId: pid, iid, title, url: '#', state: 'opened',
     draft: false, isTest: false, author: 'me', reviewers: [], assignees: ['me'], approvedByMe: false, sourceBranch: `${iid}-${title.toLowerCase().replace(/[^a-z]+/g, '-').slice(0, 30)}`,
-    targetBranch: 'main', mergeStatus: 'mergeable', conflicts: false, pipeline: null, commentCount: 0, unresolved: 0, newComments: 0, lastComment: null,
+    targetBranch: 'main', mergeStatus: 'mergeable', conflicts: false, pipeline: null, commentCount: 0, unresolved: 0, awaiting: [], threads: [], newComments: 0, lastComment: null,
     othersEvents: [], othersNotes: [], decision: null, needsYou: false, urgent: false, urgentReason: null, approvedAt: null, auto: 'created', reason: '',
     updatedAt: ago(rnd() * 5), mergedAt: null, closedAt: null, ...extra };
 }
@@ -70,10 +70,13 @@ function makeCard(column, { long = false, due = null, severity = null, backlog =
       commentCount: comments + 2, newComments: comments, unresolved: Math.min(comments, 3), needsYou: comments > 0 && column === 'review',
       lastComment: comments ? { by, at: ago(rnd()), excerpt: pick(SAYS) } : null,
       othersNotes: Array.from({ length: comments }, (_, k) => ({ id: nextIid * 100 + k, at: ago(rnd() * 3), by: pick(PEOPLE), name: by, excerpt: pick(SAYS) })),
+      awaiting: column === 'review' ? reviewers : [],
       approvedAt: column === 'approved' ? ago(backlog ? 9 + rnd() * 20 : rnd() * 3) : null,
       draft: column === 'created' && rnd() < 0.2,
     }));
   }
+  // One open thread per MR with comments: on every other MR you answered last, so it waits on the other person.
+  for (const m of mrs) if (m.unresolved) { const n = m.othersNotes[0]; m.threads = [{ noteId: n.id, by: n.by, lastBy: m.iid % 4 < 2 ? 'me' : n.by, at: n.at, excerpt: n.excerpt }]; }
   const updatedAt = ago(rnd() * (backlog ? 30 : 9));
   return {
     id: `i:${issue.ref}`, title, issues: [issue], mrs, branches: column === 'notStarted' ? [] : [{ name: `${issue.iid}-work` }],
@@ -201,6 +204,15 @@ function timelineLayout() {
   return L.sanitize(layout);
 }
 
+// Both sides of "Waiting on" above the board.
+function waitingLayout() {
+  const layout = L.defaultLayout('classic');
+  L.walk(layout.page.content, (n) => { if (n.type === 'Board') n.props.sources = { ...n.props.sources, reviewing: true }; });
+  const part = (id, mode) => ({ type: 'WaitingOn', props: { id, mode, style: { width: 'half', height: 'medium' } } });
+  layout.page.content[2].props.items.unshift({ type: 'Group', props: { id: 'Group-waiting', direction: 'row', gap: 'normal', style: {}, items: [part('WaitingOn-others', 'others'), part('WaitingOn-me', 'me')] } });
+  return L.sanitize(layout);
+}
+
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -218,6 +230,8 @@ const SHOTS = [
   { name: 'charts-phone', title: 'Charts on a phone', layout: chartsLayout, size: PHONE, phone: true },
   { name: 'timeline', title: 'Due timeline', layout: timelineLayout, size: DESKTOP },
   { name: 'timeline-phone', title: 'Due timeline on a phone', layout: timelineLayout, size: PHONE, phone: true },
+  { name: 'waiting', title: 'Waiting on', layout: waitingLayout, size: DESKTOP },
+  { name: 'waiting-phone', title: 'Waiting on, on a phone', layout: waitingLayout, size: PHONE, phone: true },
   { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
   { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];

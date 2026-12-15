@@ -259,6 +259,7 @@ export const CARD_SORTS = ['board', 'due', 'updated', 'severity'] as const;
 export const COUNT_KINDS = ['cards', 'mrs', 'issues'] as const;
 export const CHART_LOOKS = ['bar', 'donut'] as const;
 export const CHART_GROUPS = ['column', 'project', 'severity', 'milestone', 'label'] as const;
+export const WAIT_MODES = ['others', 'me'] as const;
 export const TIMELINE_RANGES = ['14', '7', '30'] as const;
 export const CARD_FIELDS = ['ref', 'title', 'column', 'project', 'due', 'milestone', 'severity', 'priority', 'mrs', 'reviewers', 'updated'] as const;
 const tabLabel = (n: number): PropSpec => ({ kind: 'text', max: 30, fallback: `Tab ${n}` });
@@ -364,6 +365,10 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
   DueTimeline: {
     name: 'Due timeline', about: 'A strip of days with the work due on each, and what is overdue. On phones, four lists.', kind: 'data',
     props: { title: sectionTitle, range: { kind: 'enum', values: TIMELINE_RANGES }, when: { kind: 'filter' }, follow: { kind: 'bool', fallback: true } },
+  },
+  WaitingOn: {
+    name: 'Waiting on', about: 'Who you are waiting for, or who is waiting for you, by person with the longest wait first.', kind: 'data',
+    props: { title: sectionTitle, mode: { kind: 'enum', values: WAIT_MODES }, when: { kind: 'filter' }, follow: { kind: 'bool', fallback: true } },
   },
   CardList: {
     name: 'Card list', about: 'The cards that match your rules, as rows, cards or a table.', kind: 'data',

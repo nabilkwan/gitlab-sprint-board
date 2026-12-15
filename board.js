@@ -264,7 +264,10 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
 
     // Latest decision note by someone other than me decides approve vs changes requested.
     let decision = null;
+    const saidYes = new Set();
     for (const n of fromOthers) {
+      if (hasAny(n.body, CONFIG.changesKeywords)) saidYes.delete(n.author.username);
+      if (hasAny(n.body, CONFIG.approveKeywords)) saidYes.add(n.author.username);
       if (hasAny(n.body, CONFIG.changesKeywords)) decision = { kind: 'changes', at: n.created_at, by: n.author.username };
       if (hasAny(n.body, CONFIG.approveKeywords)) decision = { kind: 'approve', at: n.created_at, by: n.author.username };
     }
@@ -310,10 +313,17 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     const urgent = callbacks.length > 0;
     const approvedAt = auto === 'approved' ? (mr.merged_at || lastApproval || mr.updated_at) : null;
 
+    // Reviewers who haven't approved. Without the approvals nobody can be said to be late.
+    const awaiting = approvals ? (mr.reviewers || []).filter((u) => !isBot(u) && u.username !== CONFIG.me && !approvedBy.includes(u.username) && !saidYes.has(u.username)).map((u) => u.username) : [];
+
     let unresolved = 0;
+    const threads = [];
     for (const d of discussions) {
       const first = d.notes[0];
-      if (first?.resolvable && !first.resolved && !isBot(first.author)) unresolved++;
+      if (!first?.resolvable || first.resolved || isBot(first.author)) continue;
+      unresolved++;
+      const last = d.notes.filter((n) => !n.system && !isBot(n.author)).pop();
+      threads.push({ noteId: last.id, by: first.author.username, lastBy: last.author.username, at: last.created_at, excerpt: excerpt(last.body) });
     }
     const seenAt = state.seen[mrKey(mr)] || '';
     const newComments = fromOthers.filter((n) => ms(n.created_at) > ms(seenAt)).length;
@@ -346,6 +356,8 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       pipeline: mr.head_pipeline ? { id: mr.head_pipeline.id, status: mr.head_pipeline.status, url: mr.head_pipeline.web_url, at: mr.head_pipeline.finished_at || mr.head_pipeline.updated_at || null } : null,
       commentCount: notes.length,
       unresolved,
+      awaiting,
+      threads: threads.slice(-25),
       newComments,
       lastComment: lastOther ? { by: lastOther.author.username, at: lastOther.created_at, excerpt: excerpt(lastOther.body) } : null,
       othersEvents: noteEvents(discussions.flatMap((d) => d.notes)),

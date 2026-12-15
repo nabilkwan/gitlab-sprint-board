@@ -433,3 +433,16 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
   .tl-strip { display: none; }
   .tl-groups { display: block; }
 }
+
+/* Waiting on: people, each with the MRs and work items they are waited on for. */
+.wait { padding: 4px 8px 10px; }
+.wait-person + .wait-person { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.wait-person header { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; font-size: 13px; min-width: 0; }
+.wait-person header b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wait-person header .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.wait-person time { margin-left: auto; flex: none; color: var(--muted); font-size: 12px; }
+.wait-person ul { list-style: none; margin: 0; padding: 0; }
+.wait-person .blk-item .row { flex-wrap: wrap; row-gap: 2px; }
+.wait-why { color: var(--text-2); }
+.wait-said { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wait-more { margin: 0 0 2px 10px; }

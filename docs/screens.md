@@ -126,6 +126,16 @@ On a phone, or in a narrow section, the days become four lists:
 |---|---|
 | ![Due timeline on a phone, normal](screens/timeline-phone-normal.png) | ![Due timeline on a phone, a lot](screens/timeline-phone-lots.png) |
 
+## Waiting on
+
+On the left, who you are waiting for: reviewers who haven't approved your MRs, and people who haven't answered you in a
+thread. On the right, who is waiting for you: reviews, threads and mentions. The longest wait comes first.
+
+| Normal | A lot |
+|---|---|
+| ![Waiting on, normal](screens/waiting-normal.png) | ![Waiting on, a lot](screens/waiting-lots.png) |
+| ![Waiting on, on a phone, normal](screens/waiting-phone-normal.png) | ![Waiting on, on a phone, a lot](screens/waiting-phone-lots.png) |
+
 ## GitLab isn't answering
 
 While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and

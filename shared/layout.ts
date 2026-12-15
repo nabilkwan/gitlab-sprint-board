@@ -259,6 +259,7 @@ export const CARD_SORTS = ['board', 'due', 'updated', 'severity'] as const;
 export const COUNT_KINDS = ['cards', 'mrs', 'issues'] as const;
 export const CHART_LOOKS = ['bar', 'donut'] as const;
 export const CHART_GROUPS = ['column', 'project', 'severity', 'milestone', 'label'] as const;
+export const TIMELINE_RANGES = ['14', '7', '30'] as const;
 export const CARD_FIELDS = ['ref', 'title', 'column', 'project', 'due', 'milestone', 'severity', 'priority', 'mrs', 'reviewers', 'updated'] as const;
 const tabLabel = (n: number): PropSpec => ({ kind: 'text', max: 30, fallback: `Tab ${n}` });
 const block = (name: string, about: string, props: Record<string, PropSpec>): ComponentSpec => ({ name, about, kind: 'basic', props });
@@ -360,6 +361,10 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
   ReviewList: { name: 'Review list', about: 'The cards in one column, with their MRs.', kind: 'data', props: { title: sectionTitle, column: { kind: 'columnRef' } } },
   Pipelines: { name: 'Failing pipelines', about: 'Your MRs whose latest pipeline failed.', kind: 'data', props: { title: sectionTitle } },
   DueSoon: { name: 'Due soon', about: 'Work items due soon, and overdue ones.', kind: 'data', props: { title: sectionTitle, days: { kind: 'int', min: 1, max: 90, fallback: 14 } } },
+  DueTimeline: {
+    name: 'Due timeline', about: 'A strip of days with the work due on each, and what is overdue. On phones, four lists.', kind: 'data',
+    props: { title: sectionTitle, range: { kind: 'enum', values: TIMELINE_RANGES }, when: { kind: 'filter' }, follow: { kind: 'bool', fallback: true } },
+  },
   CardList: {
     name: 'Card list', about: 'The cards that match your rules, as rows, cards or a table.', kind: 'data',
     props: {
@@ -677,6 +682,41 @@ export function countOf(cards: CardLike[], what: string): number {
 }
 // 0 means never. Red wins when both apply.
 export const counterLevel = (n: number, warnAt: number, alertAt: number): '' | 'warn' | 'alert' => (alertAt > 0 && n >= alertAt ? 'alert' : warnAt > 0 && n >= warnAt ? 'warn' : '');
+
+// ---------- the due timeline ----------
+
+type CardIssue = { key?: string; ref?: string; title?: string; state?: string; dueDate?: string | null };
+export type DueItem<T> = { card: T; issue: CardIssue };
+export type Timeline<T> = { overdue: DueItem<T>[]; days: { day: string; items: DueItem<T>[] }[]; after: number };
+// Open work items by due day, from today on. after counts the ones due later than the last day.
+export function dueTimeline<T extends CardLike & { done?: boolean }>(cards: T[], { range, today }: { range: number; today: string }): Timeline<T> {
+  const days = Array.from({ length: range }, (_, i) => ({ day: addDays(today, i), items: [] as DueItem<T>[] }));
+  const byDay = new Map(days.map((d) => [d.day, d.items]));
+  const overdue: DueItem<T>[] = [];
+  let after = 0;
+  for (const card of cards) {
+    if (card.done) continue;
+    for (const issue of (card.issues || []) as CardIssue[]) {
+      if (issue.state === 'closed' || !issue.dueDate) continue;
+      const list = issue.dueDate < today ? overdue : byDay.get(issue.dueDate);
+      if (list) list.push({ card, issue });
+      else after++;
+    }
+  }
+  overdue.sort((a, b) => a.issue.dueDate!.localeCompare(b.issue.dueDate!));
+  return { overdue, days, after };
+}
+// The same items in four lists, for small screens. A week ends on Sunday.
+export function dueGroups<T>(line: Timeline<T>, today: string): { key: 'overdue' | 'today' | 'week' | 'later'; items: DueItem<T>[] }[] {
+  const sunday = addDays(today, (7 - new Date(`${today}T00:00:00Z`).getUTCDay()) % 7);
+  const from = (keep: (day: string) => boolean) => line.days.filter((d) => keep(d.day)).flatMap((d) => d.items);
+  return [
+    { key: 'overdue', items: line.overdue },
+    { key: 'today', items: from((d) => d === today) },
+    { key: 'week', items: from((d) => d > today && d <= sunday) },
+    { key: 'later', items: from((d) => d > today && d > sunday) },
+  ];
+}
 
 // ---------- chart groups ----------
 

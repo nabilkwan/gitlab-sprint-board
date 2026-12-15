@@ -194,6 +194,13 @@ function chartsLayout(theme = 'dark') {
   return L.sanitize(layout);
 }
 
+// The due timeline above the board.
+function timelineLayout() {
+  const layout = L.defaultLayout('classic');
+  layout.page.content[2].props.items.unshift({ type: 'DueTimeline', props: { id: 'DueTimeline-1', style: {} } });
+  return L.sanitize(layout);
+}
+
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -209,6 +216,8 @@ const SHOTS = [
   { name: 'charts', title: 'Charts', layout: chartsLayout, size: DESKTOP },
   { name: 'charts-light', title: 'Charts on a light page', layout: () => chartsLayout('light'), size: DESKTOP },
   { name: 'charts-phone', title: 'Charts on a phone', layout: chartsLayout, size: PHONE, phone: true },
+  { name: 'timeline', title: 'Due timeline', layout: timelineLayout, size: DESKTOP },
+  { name: 'timeline-phone', title: 'Due timeline on a phone', layout: timelineLayout, size: PHONE, phone: true },
   { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
   { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];

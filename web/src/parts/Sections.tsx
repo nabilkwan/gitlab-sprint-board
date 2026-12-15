@@ -120,7 +120,7 @@ export function DueSoonPart(p: Base & { days: number }) {
 }
 
 // "2 days late", "today", "in 3 days" for a YYYY-MM-DD date, counted from the board's today.
-function dueWords(day: string, today: string) {
+export function dueWords(day: string, today: string) {
   const d = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 864e5);
   return { d, text: d < 0 ? `${-d} day${d === -1 ? '' : 's'} late` : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days` };
 }

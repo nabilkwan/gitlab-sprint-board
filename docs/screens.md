@@ -111,6 +111,21 @@ On a phone a donut becomes its list with small bars:
 |---|---|
 | ![Charts on a phone, normal](screens/charts-phone-normal.png) | ![Charts on a phone, a lot](screens/charts-phone-lots.png) |
 
+## Due timeline
+
+Open work items by due date for the next 14 days, with the late ones on the left. Each item has its column's colour, and
+a busy day shows four with a button for the rest.
+
+| Normal | A lot |
+|---|---|
+| ![Due timeline, normal](screens/timeline-normal.png) | ![Due timeline, a lot](screens/timeline-lots.png) |
+
+On a phone, or in a narrow section, the days become four lists:
+
+| Normal | A lot |
+|---|---|
+| ![Due timeline on a phone, normal](screens/timeline-phone-normal.png) | ![Due timeline on a phone, a lot](screens/timeline-phone-lots.png) |
+
 ## GitLab isn't answering
 
 While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and

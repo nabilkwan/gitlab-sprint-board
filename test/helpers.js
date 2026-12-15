@@ -25,6 +25,7 @@ async function fakeGitlab(tokens, { fault } = {}) {
     const p = url.pathname.replace('/api/v4', '');
     if (t.redirectUploads && p.includes('/uploads/')) { res.writeHead(302, { Location: t.redirectUploads }); return res.end(); }
     if (p === '/personal_access_tokens/self') return reply(200, { active: true, revoked: false, scopes: t.scopes || ['read_api'], expires_at: t.expires_at === undefined ? '2099-01-01' : t.expires_at });
+    if (p === '/todos') return reply(200, url.searchParams.get('state') === 'pending' ? t.todos || [] : []);
     if (p === '/user') return reply(200, { id: t.id, username: t.username, name: t.username });
     if (t.notes && /\/issues\/\d+\/notes$/.test(p)) return reply(200, t.notes);
     if (t.huge && p === '/issues') { res.writeHead(200, { 'Content-Type': 'application/json', 'x-next-page': '2' }); return res.end(`[${'{},'.repeat(2.5e6)}{}]`); }

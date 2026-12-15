@@ -1043,7 +1043,9 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       glAll('/todos?state=pending', 2),
       glAll('/todos?state=done', 1),
     ]);
-    todosCache = { at: Date.now(), data: [...pending, ...done] };
+    // One odd to-do must not stop the rest, or Sync, which reads them all.
+    const data = [...pending, ...done].filter((t) => typeof t?.created_at === 'string').map((t) => (t.author ? t : { ...t, author: { username: 'unknown', name: 'Unknown person' } }));
+    todosCache = { at: Date.now(), data };
     return todosCache.data;
   }
 

@@ -1,19 +1,19 @@
 // Sections you can add anywhere on the page: counters, notifications, mentions, lists, notes, links and text.
 import { useEffect, useRef, useState } from 'react';
 import { COMPONENTS, contextFor, countOf, counterLevel, describe, type Condition, type Style } from '../../../shared/layout.ts';
-import { S, columnMeta, layoutNow, liveMRs, listRows, openDrawer, pickCounter, saveNodeProps, sectionCards, toast, useStore } from '../store.ts';
+import { S, columnMeta, layoutNow, liveMRs, listRows, openDrawer, pickCards, saveNodeProps, sectionCards, toast, useStore } from '../store.ts';
 import { Card } from '../board/Card.tsx';
 import { N, NotifList } from '../notifications.tsx';
 import { ago, Avatar, cx, fullDate, ICONS, shortProject, shortRef, StatusIcon } from '../lib/util.tsx';
 import { Part, type PuckBits } from './Part.tsx';
 import { counts, toggleFocus } from './TopParts.tsx';
 
-type Base = { id: string; style?: Style; puck?: PuckBits; title?: string };
-const Empty = ({ children }: { children: React.ReactNode }) => <div className="blk-empty">{children}</div>;
+export type Base = { id: string; style?: Style; puck?: PuckBits; title?: string };
+export const Empty = ({ children }: { children: React.ReactNode }) => <div className="blk-empty">{children}</div>;
 const cardsNow = () => (S.board?.cards || []).filter((c: any) => !c.backlog && !c.hidden && !c.view?.hidden);
 
 // An info section: a framed card titled with its own title, or the part's name.
-function Section({ type, p, children, bare }: { type: string; p: Base; children: React.ReactNode; bare?: boolean }) {
+export function Section({ type, p, children, bare }: { type: string; p: Base; children: React.ReactNode; bare?: boolean }) {
   const title = bare && !p.title ? '' : p.title || COMPONENTS[type].name;
   return <Part type={type} id={p.id} style={p.style} puck={p.puck} className={`blk blk-${type.toLowerCase()} blk-framed`} title={title} label={p.title || COMPONENTS[type].name}>{children}</Part>;
 }
@@ -196,7 +196,7 @@ export function CardListPart(p: ListProps) {
   );
 }
 
-const COUNTED: Record<string, string> = { cards: 'cards', mrs: 'open MRs', issues: 'open work items' };
+export const COUNTED: Record<string, string> = { cards: 'cards', mrs: 'open MRs', issues: 'open work items' };
 type CounterProps = Base & { label: string; when: Condition[]; what: string; warnAt: number; alertAt: number; follow: boolean };
 export function CounterPart(p: CounterProps) {
   useStore();
@@ -208,7 +208,7 @@ export function CounterPart(p: CounterProps) {
   return (
     <Part type="Counter" id={p.id} style={p.style} puck={p.puck} className="blk blk-counter" label={p.label}>
       <button type="button" className={cx('tile counter', level, active && 'active')} title={tip} aria-pressed={active}
-        onClick={() => { if (!S.editing) pickCounter({ id: p.id, label: p.label, when, follow: p.follow }); }}>
+        onClick={() => { if (!S.editing) pickCards({ id: p.id, label: p.label, when, follow: p.follow }); }}>
         <b>{n}</b><span>{p.label}</span>
       </button>
     </Part>

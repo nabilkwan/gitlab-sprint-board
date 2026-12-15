@@ -257,6 +257,8 @@ const slot: PropSpec = { kind: 'slot' };
 export const LIST_LOOKS = ['rows', 'cards', 'table'] as const;
 export const CARD_SORTS = ['board', 'due', 'updated', 'severity'] as const;
 export const COUNT_KINDS = ['cards', 'mrs', 'issues'] as const;
+export const CHART_LOOKS = ['bar', 'donut'] as const;
+export const CHART_GROUPS = ['column', 'project', 'severity', 'milestone', 'label'] as const;
 export const CARD_FIELDS = ['ref', 'title', 'column', 'project', 'due', 'milestone', 'severity', 'priority', 'mrs', 'reviewers', 'updated'] as const;
 const tabLabel = (n: number): PropSpec => ({ kind: 'text', max: 30, fallback: `Tab ${n}` });
 const block = (name: string, about: string, props: Record<string, PropSpec>): ComponentSpec => ({ name, about, kind: 'basic', props });
@@ -371,6 +373,13 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
     props: {
       label: { kind: 'text', max: 40, fallback: 'cards' }, when: { kind: 'filter' }, what: { kind: 'enum', values: COUNT_KINDS },
       warnAt: { kind: 'int', min: 0, max: 999, fallback: 0 }, alertAt: { kind: 'int', min: 0, max: 999, fallback: 0 }, follow: { kind: 'bool', fallback: true },
+    },
+  },
+  Chart: {
+    name: 'Chart', about: 'Your cards right now, as bars or a donut: by column, project, severity, milestone or label.', kind: 'data',
+    props: {
+      title: sectionTitle, look: { kind: 'enum', values: CHART_LOOKS }, groupBy: { kind: 'enum', values: CHART_GROUPS }, prefix: { kind: 'text', max: 40, fallback: 'Type::' },
+      what: { kind: 'enum', values: COUNT_KINDS }, when: { kind: 'filter' }, follow: { kind: 'bool', fallback: true },
     },
   },
   Notes: { name: 'Notes', about: 'Your own text, saved with your board.', kind: 'info', props: { title: sectionTitle, text: { kind: 'longText', max: 5000 } } },
@@ -668,6 +677,50 @@ export function countOf(cards: CardLike[], what: string): number {
 }
 // 0 means never. Red wins when both apply.
 export const counterLevel = (n: number, warnAt: number, alertAt: number): '' | 'warn' | 'alert' => (alertAt > 0 && n >= alertAt ? 'alert' : warnAt > 0 && n >= warnAt ? 'warn' : '');
+
+// ---------- chart groups ----------
+
+// What a chart groups by, and for a picked bar the groups it stands for ("Other" stands for several).
+export type GroupBy = { by: string; prefix: string };
+export type CardGroup = GroupBy & { keys: string[] };
+export type Group = { key: string; keys: string[]; count: number; other?: boolean };
+// The one group a card counts in, so the groups add up to the total: its first milestone, project or matching label. '' means it has none.
+export function groupOf(card: CardLike, layout: Layout, { by, prefix }: GroupBy, now = Date.now()): string {
+  const first = (list: (string | null | undefined)[]) => list.find(Boolean) || '';
+  switch (by) {
+    case 'column': return place(card, layout, now).column;
+    case 'severity': return card.severityLevel ? String(card.severityLevel) : '';
+    case 'project': return first([...(card.issues || []), ...(card.mrs || [])].map((x) => x.project));
+    case 'milestone': return first((card.issues || []).map((i) => i.milestone));
+    case 'label': return first((card.labels || []).filter((l) => l.toLowerCase().startsWith(prefix.toLowerCase())));
+    default: return '';
+  }
+}
+export const inGroup = (card: CardLike, layout: Layout, g: CardGroup): boolean => g.keys.includes(groupOf(card, layout, g));
+// Counts cards per group. all decides which groups there are and their order, so filtering cards down only changes the counts.
+export function groupCards<T extends CardLike>(cards: T[], layout: Layout, { max, sort, what, ...g }: GroupBy & { what: string; max: number; sort: 'size' | 'name' }, all: T[] = cards): Group[] {
+  const now = Date.now();
+  const tally = (list: T[]) => {
+    const n = new Map<string, number>();
+    for (const c of list) { const k = groupOf(c, layout, g, now); n.set(k, (n.get(k) || 0) + countOf([c], what)); }
+    return n;
+  };
+  const size = tally(all);
+  const counts = tally(cards);
+  const group = (key: string): Group => ({ key, keys: [key], count: counts.get(key) || 0 });
+  const used = (key: string) => (size.get(key) || 0) > 0;
+  if (g.by === 'column') return [...columnsOf(layout).map((c) => c.id), ...['urgent', 'tray'].filter(used)].map(group);
+  const none = used('') ? [group('')] : [];
+  const byName = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
+  const named = [...size.keys()].filter((k) => k && used(k));
+  if (g.by === 'severity') return [...named.sort((a, b) => Number(b) - Number(a)).map(group), ...none];
+  named.sort((a, b) => size.get(b)! - size.get(a)! || byName(a, b));
+  const room = max - none.length;
+  const rest = named.length > room ? named.splice(room - 1).sort(byName) : [];
+  if (sort === 'name') named.sort(byName);
+  const other: Group[] = rest.length ? [{ key: '', keys: rest, count: rest.reduce((n, k) => n + (counts.get(k) || 0), 0), other: true }] : [];
+  return [...named.map(group), ...other, ...none];
+}
 const fits = (card: CardLike, col: ColumnProps, ctx: MatchContext) => (col.statuses.length ? col.statuses.includes(card.auto as Status) : card.auto !== 'urgent') && col.when.every((c) => matches(card, c, ctx));
 
 export type Placement = { column: string; highlight: string | null; hidden: boolean };

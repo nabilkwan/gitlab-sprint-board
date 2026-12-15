@@ -367,3 +367,36 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
   .grp-row:has(> .part-Counter):not(:has(> :not(.part-Counter))) { flex-direction: row; flex-wrap: wrap; }
   .grp-row:has(> .part-Counter):not(:has(> :not(.part-Counter))) > .part-Counter { flex: 1 1 40%; width: auto; }
 }
+
+/* Chart: bars or a donut of the cards right now. The colours were checked for colour blindness on both themes. */
+.chart { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b; --series-other: var(--muted); --series-none: var(--faint); --severity-1: #1b64be; --severity-2: #257de0; --severity-3: #519ced; --severity-4: #84b9f3; --severity-5: #b6d5f8; display: flex; align-items: center; gap: 16px; padding: 10px 12px; }
+[data-theme=light] .chart { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac; --severity-1: #6aabf1; --severity-2: #338ced; --severity-3: #2370cd; --severity-4: #1757ac; --severity-5: #0e3d7e; }
+.chart-rows { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr) auto; }
+.chart-rows li { display: contents; }
+.chart-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; column-gap: 10px; min-height: 28px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.chart-row.over { background: var(--surface-2); }
+.chart-row.picked { outline: 2px solid var(--accent); outline-offset: -2px; color: var(--text); }
+.chart-row.zero { cursor: default; color: var(--muted); }
+.chart-row b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+.chart-row.zero b { color: var(--muted); font-weight: 400; }
+.chart-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chart-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-key { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--mark); }
+.chart-track { height: 12px; border-left: 1px solid var(--line-2); }
+.chart-track i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--mark); }
+.donut { flex: none; width: 148px; height: 148px; }
+.donut .slice { fill: none; stroke-linecap: butt; cursor: pointer; }
+.donut .slice.over { filter: brightness(1.15); }
+.has-pick .slice:not(.picked), .has-pick .chart-row:not(.picked) :is(.chart-track i, .chart-key) { opacity: .35; }
+.donut text { stroke: none; text-anchor: middle; pointer-events: none; }
+.donut-n { fill: var(--text); font-size: 24px; font-weight: 650; }
+.donut-l { fill: var(--muted); font-size: 10.5px; }
+/* Too narrow for both: the list goes under the donut, so the names stay readable. */
+.chart-donut { flex-wrap: wrap; justify-content: center; }
+.chart-donut .chart-rows { flex: 1 1 160px; }
+@media (min-width: 761px) {
+  .chart-donut .chart-rows { grid-template-columns: minmax(0, 1fr) auto; }
+  .chart-donut .chart-track { display: none; }
+}
+/* On phones a donut becomes its list, with a small bar in each slice's colour. */
+@media (max-width: 760px) { .donut { display: none; } }

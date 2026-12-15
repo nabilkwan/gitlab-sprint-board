@@ -180,6 +180,20 @@ function countersLayout() {
   return L.sanitize(layout);
 }
 
+// Four charts above the board: bars by column and project, donuts by severity and milestone.
+function chartsLayout(theme = 'dark') {
+  const layout = L.defaultLayout('classic');
+  layout.page.root.props.theme = theme;
+  const chart = (id, props) => ({ type: 'Chart', props: { id, style: { width: 'quarter' }, ...props } });
+  layout.page.content[2].props.items.unshift({ type: 'Group', props: { id: 'Group-charts', direction: 'row', gap: 'normal', style: {}, items: [
+    chart('Chart-column', {}),
+    chart('Chart-severity', { look: 'donut', groupBy: 'severity' }),
+    chart('Chart-milestone', { look: 'donut', groupBy: 'milestone' }),
+    chart('Chart-project', { groupBy: 'project', what: 'mrs' }),
+  ] } });
+  return L.sanitize(layout);
+}
+
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -192,6 +206,9 @@ const SHOTS = [
   { name: 'lists-phone', title: 'Card lists on a phone', layout: listsLayout, size: PHONE, phone: true },
   { name: 'counters', title: 'Counters', layout: countersLayout, size: DESKTOP },
   { name: 'counters-phone', title: 'Counters on a phone', layout: countersLayout, size: PHONE, phone: true },
+  { name: 'charts', title: 'Charts', layout: chartsLayout, size: DESKTOP },
+  { name: 'charts-light', title: 'Charts on a light page', layout: () => chartsLayout('light'), size: DESKTOP },
+  { name: 'charts-phone', title: 'Charts on a phone', layout: chartsLayout, size: PHONE, phone: true },
   { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
   { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];

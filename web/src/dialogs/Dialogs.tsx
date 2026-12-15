@@ -129,7 +129,7 @@ function BacklogDialog() {
 function CardsDialog() {
   const pick = S.cardsDialog;
   const open = S.dialog === 'cards' && !!pick;
-  const cards = open ? sectionCards({ when: pick.when, sort: 'board', follow: pick.follow }) : [];
+  const cards = open ? sectionCards({ when: pick.when, sort: 'board', follow: pick.follow, group: pick.group }) : [];
   const cols = columnMeta();
   return (
     <Dialog open={open} onClose={closeDialog} className="dialog-wide" label={pick?.label || 'Cards'}>

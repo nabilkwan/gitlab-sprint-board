@@ -95,6 +95,22 @@ On a phone a row of counters wraps two to a line:
 |---|---|
 | ![Counters on a phone, normal](screens/counters-phone-normal.png) | ![Counters on a phone, a lot](screens/counters-phone-lots.png) |
 
+## Charts
+
+Four charts above the board: cards by column (in the columns' own colours), by severity, by milestone, and open MRs by
+project. Clicking a bar or slice shows only its cards on the board.
+
+| Normal | A lot |
+|---|---|
+| ![Charts, normal](screens/charts-normal.png) | ![Charts, a lot](screens/charts-lots.png) |
+| ![Charts on a light page, normal](screens/charts-light-normal.png) | ![Charts on a light page, a lot](screens/charts-light-lots.png) |
+
+On a phone a donut becomes its list with small bars:
+
+| Normal | A lot |
+|---|---|
+| ![Charts on a phone, normal](screens/charts-phone-normal.png) | ![Charts on a phone, a lot](screens/charts-phone-lots.png) |
+
 ## GitLab isn't answering
 
 While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and

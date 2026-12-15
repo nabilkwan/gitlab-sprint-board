@@ -11,7 +11,8 @@ export type Card = any;
 export type Mr = any;
 export type DialogName = 'track' | 'list' | 'backlog' | 'mentions' | 'myboard' | 'cards' | null;
 // A counter's cards: shown alone on the board, or listed in a dialog on a page without the board.
-export type CardPick = { id: string; label: string; when: L.Condition[]; follow: boolean };
+// from is the chart a picked bar belongs to, and group the cards that bar counts.
+export type CardPick = { id: string; label: string; when: L.Condition[]; follow: boolean; from?: string; group?: L.CardGroup };
 
 const saved = (key: string, fallback: string) => localStorage.getItem(key) ?? fallback;
 
@@ -152,7 +153,7 @@ const SORTS: Record<string, (a: Card, b: Card) => number> = {
   updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
 };
 
-function matchesFilters(card: Card) {
+function matchesFilters(card: Card, exceptPick?: string) {
   if (card.backlog) return false;
   const sev = S.severity;
   if (sev === 'none' && card.severityLevel) return false;
@@ -162,7 +163,10 @@ function matchesFilters(card: Card) {
   if (S.focus === 'needs' && !liveMRs(card).some((m) => m.needsYou)) return false;
   if (S.focus === 'failed' && !liveMRs(card).some((m) => m.pipeline?.status === 'failed')) return false;
   if (S.focus === 'new' && !liveMRs(card).some((m) => m.newComments > 0)) return false;
-  if (S.pick && !L.pickCards([card], layoutNow(), { when: S.pick.when, sort: 'board' }).length) return false;
+  if (S.pick && !(exceptPick && S.pick.from === exceptPick)) {
+    if (!L.pickCards([card], layoutNow(), { when: S.pick.when, sort: 'board' }).length) return false;
+    if (S.pick.group && !L.inGroup(card, layoutNow(), S.pick.group)) return false;
+  }
   const q = S.search.trim().toLowerCase();
   if (!q) return true;
   const hay = [card.title, ...card.issues.flatMap((i: any) => [i.ref, shortRef(i.ref), `#${i.iid}`, i.title, ...i.labels]),
@@ -185,15 +189,16 @@ export function boardView() {
   return viewCache;
 }
 // The cards a data section shows. Following the search and filters, they also come in the board's order;
-// otherwise every card that isn't finished long ago or hidden, needing attention first.
-export function sectionCards({ when, sort, follow }: { when: L.Condition[]; sort: string; follow: boolean }): Card[] {
+// otherwise every card that isn't finished long ago or hidden, needing attention first. exceptPick: a chart still
+// counts every bar while one of its own is picked.
+export function sectionCards({ when, sort, follow, group, exceptPick }: { when: L.Condition[]; sort: string; follow: boolean; group?: L.CardGroup; exceptPick?: string }): Card[] {
   boardView();
   const cards = S.board?.cards || [];
-  const base = follow ? [...cards].sort(SORTS[S.sort] || SORTS.activity).filter(matchesFilters) : [...cards].sort(SORTS.activity).filter((c) => !c.backlog && !c.hidden && !c.view?.hidden);
-  return L.pickCards(base, layoutNow(), { when, sort });
+  const base = follow ? [...cards].sort(SORTS[S.sort] || SORTS.activity).filter((c) => matchesFilters(c, exceptPick)) : [...cards].sort(SORTS.activity).filter((c) => !c.backlog && !c.hidden && !c.view?.hidden);
+  return L.pickCards(group ? base.filter((c) => L.inGroup(c, layoutNow(), group)) : base, layoutNow(), { when, sort });
 }
-// Clicking a counter: on a page with the board, show only its cards there (click again for all); elsewhere, list them.
-export function pickCounter(pick: CardPick) {
+// Clicking a counter or a chart's bar: on a page with the board, show only its cards there (click again for all); elsewhere, list them.
+export function pickCards(pick: CardPick) {
   let board = false;
   L.walk(currentPage().page.content, (n) => { if (n.type === 'Board') board = true; });
   if (!board) return set({ cardsDialog: pick, dialog: 'cards', topOpen: false });

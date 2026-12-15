@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { S, closeAsk, closeDialog, columnMeta, listRows, liveMRs, load, openDrawer, popups, sectionCards, shownColumns, startEditing, toast, useStore, set } from '../store.ts';
 import { api, ago, copyText, cx, fullDate, Html, ICONS, shortRef, StatusIcon, Avatar, User } from '../lib/util.tsx';
 import { useHost, hostAct } from '../host.ts';
+import { Boundary, FailedNote } from '../parts/Boundary.tsx';
 
 // A native modal dialog that React opens and closes. Escape and the close buttons call onClose.
 export function Dialog({ open, onClose, className = '', label, children }: { open: boolean; onClose: () => void; className?: string; label?: string; children: ReactNode }) {
@@ -260,16 +261,25 @@ function AskPopups() {
   );
 }
 
+// A dialog that fails shows its failure only while it is open; closed, it stays out of the way.
+function Safe({ name, what, children }: { name: typeof S.dialog; what: string; children: ReactNode }) {
+  return (
+    <Boundary watch={[S.dialog]} failed={(retry) => (
+      <Dialog open={S.dialog === name} onClose={closeDialog} label={what}><FailedNote what={what} retry={retry} onClose={closeDialog} /></Dialog>
+    )}>{children}</Boundary>
+  );
+}
+
 export function Dialogs() {
   useStore();
   return (
     <>
       <TrackDialog />
-      <ReviewListDialog />
-      <BacklogDialog />
-      <CardsDialog />
-      <MentionsDialog />
-      <MyBoardDialog />
+      <Safe name="list" what="The review list"><ReviewListDialog /></Safe>
+      <Safe name="backlog" what="The backlog"><BacklogDialog /></Safe>
+      <Safe name="cards" what="The cards"><CardsDialog /></Safe>
+      <Safe name="mentions" what="Mentions"><MentionsDialog /></Safe>
+      <Safe name="myboard" what="My board"><MyBoardDialog /></Safe>
       <AskPopups />
       <div className={cx('toast', popups.toast && 'show', popups.toast?.err && 'err')} role="status">{popups.toast?.msg}</div>
     </>

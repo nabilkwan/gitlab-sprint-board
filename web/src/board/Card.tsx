@@ -1,6 +1,7 @@
 // One card on the board: a work item with its merge requests, or an MR on its own.
 import type { CSSProperties, DragEvent } from 'react';
 import { S, emit, liveMRs, openDrawer, statusName, type Card as CardT, type Mr } from '../store.ts';
+import { Boundary, FailedNote } from '../parts/Boundary.tsx';
 import { ICONS, StatusIcon, ago, cx, fullDate, shortProject, shortRef } from '../lib/util.tsx';
 
 const draftsLabel = () => S.board?.ui?.draftsDir || '~/mr-drafts';
@@ -25,6 +26,19 @@ function MrRow({ m, cardId }: { m: Mr; cardId: string }) {
 }
 
 export function Card({ card }: { card: CardT }) {
+  return (
+    <Boundary failed={(retry) => (
+      <article className="card card-failed" data-card={card.id} onClick={() => openDrawer(card.id)}>
+        <div className="card-title">{String(card.title || '')}</div>
+        <FailedNote what="This card" retry={retry} />
+      </article>
+    )}>
+      <CardBody card={card} />
+    </Boundary>
+  );
+}
+
+function CardBody({ card }: { card: CardT }) {
   const live = liveMRs(card);
   const needs = live.some((m) => m.needsYou);
   const fresh = live.reduce((n, m) => n + m.newComments, 0);

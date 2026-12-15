@@ -189,6 +189,11 @@ html.editing .cols-cell, html.editing .box-items, html.editing .fold-items, html
 .outage-bar > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .outage-bar > span { flex: 1; min-width: 0; }
 .outage-bar .btn { flex: none; padding: 4px 10px; }
+.failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 14px; color: var(--text-2); font-size: 12.5px; }
+.failed p { margin: 0; }
+.part-failed { border: 1px dashed color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 10px; background: var(--bg-2); }
+.topbar .part-failed .failed, .filterbar .part-failed .failed { padding: 4px 8px; flex-wrap: nowrap; }
+.card-failed .failed { justify-content: flex-start; padding: 6px 0 0; }
 .quote { padding: 6px 0 6px 16px; border-left: 3px solid var(--accent); }
 .quote blockquote { margin: 0; font-size: 1.1em; font-style: italic; white-space: pre-wrap; }
 .quote cite { display: block; margin-top: 6px; color: var(--muted); font-style: normal; font-size: 12.5px; }

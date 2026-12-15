@@ -2,6 +2,7 @@
 // files, activity and description.
 import { useEffect, useState, type CSSProperties } from 'react';
 import { S, autoColumn, cardById, closeDrawer, columnMeta, emit, findIssue, findMr, liveMRs, load, moveCard, shownColumns, statusName, toast, useStore, type Card, type Mr } from '../store.ts';
+import { Boundary, FailedNote } from '../parts/Boundary.tsx';
 import { api, ago, copyText, cx, dur, fullDate, Html, ICONS, shortProject, shortRef, StatusIcon, Avatar, Users } from '../lib/util.tsx';
 
 const draftsLabel = () => S.board?.ui?.draftsDir || '~/mr-drafts';
@@ -431,7 +432,11 @@ export function Drawer() {
     <>
       {open && <div className="scrim" onClick={closeDrawer} />}
       <aside className={cx('drawer', open && 'open')} aria-hidden={!open} tabIndex={-1} ref={(el) => { if (el && open && !el.contains(document.activeElement)) el.focus(); }}>
-        {card && <DrawerBody card={card} />}
+        {card && (
+          <Boundary watch={[S.drawer]} failed={(retry) => <FailedNote what="This card" retry={retry} onClose={closeDrawer} />}>
+            <DrawerBody card={card} />
+          </Boundary>
+        )}
       </aside>
     </>
   );

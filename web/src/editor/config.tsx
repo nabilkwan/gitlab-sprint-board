@@ -7,6 +7,7 @@ import { BoardPart, ColumnPart, UrgentPart } from '../board/Board.tsx';
 import * as Top from '../parts/TopParts.tsx';
 import * as Sec from '../parts/Sections.tsx';
 import * as B from '../parts/Blocks.tsx';
+import { PartBoundary } from '../parts/Boundary.tsx';
 import { useFillScreen } from '../parts/FillScreen.ts';
 import * as F from './fields.tsx';
 import { DesignsField, TemplatesField, ColumnSetsField } from './presets.tsx';
@@ -162,7 +163,7 @@ export const config: Config = {
       defaultProps,
       // Every page keeps a way back into the editor.
       ...(type === 'MenuButton' ? { permissions: { delete: false, duplicate: false } } : {}),
-      render: ({ puck, editMode: _e, columnSet: _c, ...props }: any) => <Comp {...props} puck={puck} />,
+      render: ({ puck, editMode: _e, columnSet: _c, ...props }: any) => <PartBoundary type={type} p={{ ...props, puck }}><Comp {...props} puck={puck} /></PartBoundary>,
     }];
   })),
 };

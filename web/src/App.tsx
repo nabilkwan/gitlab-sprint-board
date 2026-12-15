@@ -10,6 +10,7 @@ import { config } from './editor/config.tsx';
 import { Editor } from './editor/Editor.tsx';
 import { Drawer } from './board/Drawer.tsx';
 import { Dialogs } from './dialogs/Dialogs.tsx';
+import { Boundary } from './parts/Boundary.tsx';
 
 // Column colors are CSS variables, so status chips, tabs and cards anywhere on the page use them.
 function useColors() {
@@ -97,7 +98,8 @@ export function App() {
       {S.editing ? <Editor /> : <Render key={S.slug} config={config} data={L.pageAt(S.layout, S.slug).page as any} />}
       <Drawer />
       <Dialogs />
-      <NotifPopups />
+      {/* A pop-up that can't be drawn is skipped; the bell still lists it. */}
+      <Boundary watch={[N.popups]} failed={() => null}><NotifPopups /></Boundary>
     </>
   );
 }

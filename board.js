@@ -1049,15 +1049,19 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     return todosCache.data;
   }
 
-  let mentionsCache = null;
+  // The mentions are cached, but their cards are looked up each time: the board may have loaded, or changed, since.
   async function getMentions(force) {
+    const data = await readMentions(force);
+    const cardOf = new Map();
+    for (const c of boardCache?.data.cards || []) for (const x of [...c.issues, ...c.mrs]) cardOf.set(x.ref, c.id);
+    for (const m of data.items) m.cardId = cardOf.get(m.ref) || null;
+    return data;
+  }
+
+  let mentionsCache = null;
+  async function readMentions(force) {
     if (!force && mentionsCache && Date.now() - mentionsCache.at < BOARD_TTL_MS) return mentionsCache.data;
     const todos = await getTodos(force);
-    const cardOf = new Map();
-    for (const c of boardCache?.data.cards || []) {
-      for (const i of c.issues) cardOf.set(i.ref, c.id);
-      for (const m of c.mrs) cardOf.set(m.ref, c.id);
-    }
     const items = todos
       .filter((t) => MENTION_ACTIONS.has(t.action_name) && t.author?.username !== CONFIG.me)
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
@@ -1078,7 +1082,6 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
         at: t.created_at,
         excerpt: excerpt(t.body),
         html: await renderMarkdown(String(t.body || ''), t.project?.path_with_namespace || ''),
-        cardId: cardOf.get(ref) || null,
       };
     });
     // GitLab keeps a to-do pending until it is marked done there; the badge only counts ones not yet looked at here.

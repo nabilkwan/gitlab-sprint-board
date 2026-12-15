@@ -35,3 +35,10 @@ test('a to-do that makes no sense is left out', async (t) => {
   assert.deepEqual((await m.get('/api/mentions')).data.items.map((i) => i.id), [1]);
   assert.equal((await m.get('/api/notifications')).status, 200);
 });
+
+test('a mention read before the board has loaded is linked to its card once the board is there', async (t) => {
+  const m = await boardWith(t, [todo(1)]);
+  await m.get('/api/mentions');
+  const { cards } = (await m.get('/api/board')).data;
+  assert.equal((await m.get('/api/mentions')).data.items[0].cardId, cards[0].id);
+});

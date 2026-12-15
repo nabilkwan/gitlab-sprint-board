@@ -101,17 +101,16 @@ export function PipelinesPart(p: Base) {
 
 export function DueSoonPart(p: Base & { days: number }) {
   useStore();
-  const today = new Date(new Date().toDateString()).getTime();
+  const { today } = contextFor(layoutNow());
   const rows = cardsNow().filter((c: any) => !c.done)
-    .flatMap((c: any) => c.issues.filter((i: any) => i.dueDate && i.state !== 'closed').map((i: any) => ({ c, i, days: Math.round((new Date(`${i.dueDate}T00:00:00`).getTime() - today) / 86400000) })))
-    .filter((r: any) => r.days <= p.days).sort((a: any, b: any) => a.days - b.days);
-  const when = (d: number) => (d < 0 ? `${-d} day${d === -1 ? '' : 's'} late` : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
+    .flatMap((c: any) => c.issues.filter((i: any) => i.dueDate && i.state !== 'closed').map((i: any) => ({ c, i, ...dueWords(i.dueDate, today) })))
+    .filter((r: any) => r.d <= p.days).sort((a: any, b: any) => a.d - b.d);
   return (
     <Section type="DueSoon" p={p}>
       {!rows.length ? <Empty>Nothing due in the next {p.days} days.</Empty> : (
-        <ul className="blk-list">{rows.map(({ c, i, days }: any) => (
+        <ul className="blk-list">{rows.map(({ c, i, d, text }: any) => (
           <Item key={i.key} onClick={() => openDrawer(c.id)}>
-            <span className="row"><span className="ref">{shortRef(i.ref)}</span><span className={cx('due', days < 0 ? 'late' : days <= 2 && 'soon')}>{when(days)}</span></span>
+            <span className="row"><span className="ref">{shortRef(i.ref)}</span><span className={cx('due', d < 0 ? 'late' : d <= 2 && 'soon')}>{text}</span></span>
             <span className="t">{i.title}</span>
           </Item>
         ))}</ul>

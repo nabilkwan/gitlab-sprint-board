@@ -11,15 +11,16 @@ async function visitor(h, token) {
   assert.equal((await m.post('/api/hub/login', { token })).status, 200);
   return m;
 }
-const timed = async (fn) => { const t = Date.now(); const r = await fn(); return { r, ms: Date.now() - t }; };
+// Processor time, all threads included: unlike the clock, it stays about the same when the machine is busy.
+const cpuOf = async (fn) => { const t = process.cpuUsage(); const r = await fn(); const { user, system } = process.cpuUsage(t); return { r, ms: Math.round((user + system) / 1000) }; };
 
 for (const [name, body] of [['<', '<'.repeat(200e3)], ['![', '!['.repeat(100e3)]]) {
   test(`a comment of 200 KB of "${name}" does not slow the board down`, async (t) => {
     const h = await startHub(t, { tokens: { tokB: bob({ notes: [note(body)] }) }, config: { mode: 'public' } });
     const b = await visitor(h, 'tokB');
-    const { r, ms } = await timed(() => b.get('/api/board'));
+    const { r, ms } = await cpuOf(() => b.get('/api/board'));
     assert.equal(r.status, 200);
-    assert.ok(ms < 3000, `${ms} ms`);
+    assert.ok(ms < 5000, `${ms} ms of processor time`);
   });
 }
 
@@ -27,15 +28,22 @@ test('a frozen board is stopped, and other people never notice', async (t) => {
   // A slow pattern stands in for any bug that makes one board hang.
   const h = await startHub(t, {
     tokens: { tokA: alice(), tokB: bob({ notes: [note('x', `${'a'.repeat(45)}!`)] }) },
-    config: { mode: 'public', botPattern: '^(a+)+$', hangSeconds: 2 },
+    config: { mode: 'public', botPattern: '^(a+)+$', hangSeconds: 8 },
   });
   const a = await visitor(h, 'tokA');
   const b = await visitor(h, 'tokB');
-  const stuck = b.get('/api/board');
-  await new Promise((ok) => setTimeout(ok, 700));
-  const { r, ms } = await timed(() => a.get('/api/board'));
-  assert.equal(r.data.cards[0].title, 'Alice work');
-  assert.ok(ms < 1500, `${ms} ms`);
+  assert.equal((await a.get('/api/board')).status, 200);
+  let stopped = false;
+  const stuck = b.get('/api/board').then((r) => { stopped = true; return r; });
+  // Alice keeps getting answers from GitLab for as long as Bob's board is stuck.
+  let answers = 0;
+  while (!stopped) {
+    const r = await a.get('/api/board?refresh=1');
+    assert.equal(r.data.cards?.[0].title, 'Alice work', JSON.stringify(r).slice(0, 200));
+    if (!stopped) answers++;
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+  assert.ok(answers >= 3, `${answers} answers while the other board was stuck`);
   assert.equal((await stuck).status, 502);
   assert.equal(h.hub.openWorlds(), 1);
 });

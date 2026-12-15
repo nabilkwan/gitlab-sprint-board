@@ -131,6 +131,11 @@ function links(input: unknown): { title: string; url: string }[] {
   return out;
 }
 
+// Pinned work items and MRs, as group/project#12 or group/project!34.
+export const MAX_PINS = 5;
+const PIN = /^\w[\w.-]*(\/\w[\w.-]*)+[#!]\d{1,10}$/;
+const pins = (input: unknown): string[] => [...new Set(Array.isArray(input) ? input : [])].filter((v): v is string => typeof v === 'string' && v.length <= 300 && PIN.test(v)).slice(0, MAX_PINS);
+
 // ---------- the page design (the root of the tree) ----------
 
 export const LOOK = {
@@ -230,6 +235,7 @@ type PropSpec =
   | { kind: 'sources' }
   | { kind: 'cardParts' }
   | { kind: 'links' }
+  | { kind: 'pins' }
   | { kind: 'url' }
   | { kind: 'image' }
   | { kind: 'slot'; allow?: readonly string[] };
@@ -370,6 +376,10 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
     name: 'Waiting on', about: 'Who you are waiting for, or who is waiting for you, by person with the longest wait first.', kind: 'data',
     props: { title: sectionTitle, mode: { kind: 'enum', values: WAIT_MODES }, when: { kind: 'filter' }, follow: { kind: 'bool', fallback: true } },
   },
+  Pinned: {
+    name: 'Pinned cards', about: 'Up to five cards you pick, always in view whatever the search and filters.', kind: 'data',
+    props: { title: sectionTitle, pins: { kind: 'pins' } },
+  },
   CardList: {
     name: 'Card list', about: 'The cards that match your rules, as rows, cards or a table.', kind: 'data',
     props: {
@@ -462,6 +472,7 @@ export function sanitize(input: unknown): Layout {
         case 'sources': props[key] = sources(v); break;
         case 'cardParts': props[key] = cardParts(v); break;
         case 'links': props[key] = links(v); break;
+        case 'pins': props[key] = pins(v); break;
         case 'url': props[key] = typeof v === 'string' && v.length <= 500 && /^https?:\/\/[^\s/]+\S*$/i.test(v.trim()) ? v.trim() : ''; break;
         case 'image': {
           // A link is loaded by the viewer's browser and takes almost no room; an upload is stored in the page.

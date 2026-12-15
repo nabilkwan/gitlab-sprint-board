@@ -2,8 +2,9 @@
 // what the board tracks, card details, links, colors and each part's design.
 import { useState, type ReactNode } from 'react';
 import * as L from '../../../shared/layout.ts';
-import { columnMeta, layoutNow } from '../store.ts';
-import { cx } from '../lib/util.tsx';
+import { findPinned, searchPins } from '../../../shared/pins.ts';
+import { S, columnMeta, layoutNow } from '../store.ts';
+import { cx, shortRef } from '../lib/util.tsx';
 
 type FieldProps<T> = { value: T; onChange: (v: T) => void; readOnly?: boolean; field?: { label?: string } };
 
@@ -195,6 +196,36 @@ export function LinksField({ value = [], onChange }: FieldProps<{ title: string;
       ))}
       <div className="ed-sub">Only http and https addresses are kept.</div>
       {value.length < 30 && <button type="button" className="btn btn-sm ed-cond-add" onClick={() => onChange([...value, { title: '', url: '' }])}>+ Add link</button>}
+    </div>
+  );
+}
+
+// Picks cards from the board by number, words or a pasted link.
+export function PinsField({ value = [], onChange }: FieldProps<string[]>) {
+  const [query, setQuery] = useState('');
+  const cards = S.board?.cards || [];
+  const found = searchPins<any>(cards, query, value);
+  const card = new Map(findPinned<any>(cards, value).map((p) => [p.ref, p.card]));
+  const add = (ref: string) => { onChange([...value, ref]); setQuery(''); };
+  return (
+    <div className="ed-row">
+      <Label>Cards</Label>
+      {value.map((ref, i) => (
+        <div key={ref} className="ed-cond ed-pin">
+          <span className="ed-pin-name" title={ref}><b>{shortRef(ref)}</b> {card.get(ref)?.title || 'Not on your board any more'}</span>
+          <button type="button" className="btn btn-sm btn-ghost" title="Move up" aria-label={`Move ${ref} up`} disabled={!i} onClick={() => onChange([...value.slice(0, i - 1), ref, value[i - 1], ...value.slice(i + 1)])}>↑</button>
+          <button type="button" className="btn btn-sm btn-ghost" title="Remove" aria-label={`Remove ${ref}`} onClick={() => onChange(value.filter((r) => r !== ref))}>✕</button>
+        </div>
+      ))}
+      {value.length >= L.MAX_PINS ? <div className="ed-sub">That's all {L.MAX_PINS}. Remove one to pin another.</div> : (
+        <>
+          <div className="ed-cond"><input type="text" value={query} placeholder="#12, !34, a title or a link" aria-label="Find a card to pin" onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) { e.preventDefault(); add(found[0].ref); } }} /></div>
+          {query.trim() && (found.length
+            ? <ul className="ed-found">{found.map((f) => <li key={f.ref}><button type="button" onClick={() => add(f.ref)}><b>{shortRef(f.ref)}</b> {f.title}</button></li>)}</ul>
+            : <div className="ed-sub">No other card on your board matches.</div>)}
+        </>
+      )}
     </div>
   );
 }

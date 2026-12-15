@@ -213,6 +213,15 @@ function waitingLayout() {
   return L.sanitize(layout);
 }
 
+// Pinned cards above the board: three on it, one finished, one that is gone.
+function pinnedLayout(data) {
+  const layout = L.defaultLayout('classic');
+  const { cards } = data.board;
+  const refs = [...cards.filter((c) => !c.backlog && c.issues.length && c.mrs.length).slice(0, 3), cards.find((c) => c.backlog)].map((c) => c.issues[0].ref);
+  layout.page.content[2].props.items.unshift({ type: 'Pinned', props: { id: 'Pinned-1', style: {}, pins: [...refs, 'demo/old-project#7'] } });
+  return L.sanitize(layout);
+}
+
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -225,13 +234,15 @@ const SHOTS = [
   { name: 'lists-phone', title: 'Card lists on a phone', layout: listsLayout, size: PHONE, phone: true },
   { name: 'counters', title: 'Counters', layout: countersLayout, size: DESKTOP },
   { name: 'counters-phone', title: 'Counters on a phone', layout: countersLayout, size: PHONE, phone: true },
-  { name: 'charts', title: 'Charts', layout: chartsLayout, size: DESKTOP },
+  { name: 'charts', title: 'Charts', layout: () => chartsLayout(), size: DESKTOP },
   { name: 'charts-light', title: 'Charts on a light page', layout: () => chartsLayout('light'), size: DESKTOP },
-  { name: 'charts-phone', title: 'Charts on a phone', layout: chartsLayout, size: PHONE, phone: true },
+  { name: 'charts-phone', title: 'Charts on a phone', layout: () => chartsLayout(), size: PHONE, phone: true },
   { name: 'timeline', title: 'Due timeline', layout: timelineLayout, size: DESKTOP },
   { name: 'timeline-phone', title: 'Due timeline on a phone', layout: timelineLayout, size: PHONE, phone: true },
   { name: 'waiting', title: 'Waiting on', layout: waitingLayout, size: DESKTOP },
   { name: 'waiting-phone', title: 'Waiting on, on a phone', layout: waitingLayout, size: PHONE, phone: true },
+  { name: 'pinned', title: 'Pinned cards', layout: pinnedLayout, size: DESKTOP },
+  { name: 'pinned-phone', title: 'Pinned cards on a phone', layout: pinnedLayout, size: PHONE, phone: true },
   { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
   { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];
@@ -266,7 +277,7 @@ async function main() {
         const ctx = await browser.newContext({ storageState, viewport: shot.size, isMobile: !!shot.phone, hasTouch: !!shot.phone, deviceScaleFactor: 1 });
         const page = await ctx.newPage();
         const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-        await page.route(/\/api\/board(\?.*)?$/, (r) => r.fulfill(json({ ...data.board, layout: shot.layout ? shot.layout() : L.defaultLayout(shot.template), ...(shot.outage && outageBoard()) })));
+        await page.route(/\/api\/board(\?.*)?$/, (r) => r.fulfill(json({ ...data.board, layout: shot.layout ? shot.layout(data) : L.defaultLayout(shot.template), ...(shot.outage && outageBoard()) })));
         await page.route(/\/api\/notifications(\?.*)?$/, (r) => r.fulfill(json(data.notifications)));
         await page.route(/\/api\/mentions(\?.*)?$/, (r) => r.fulfill(json(data.mentions)));
         await page.goto(h.origin);

@@ -136,6 +136,16 @@ thread. On the right, who is waiting for you: reviews, threads and mentions. The
 | ![Waiting on, normal](screens/waiting-normal.png) | ![Waiting on, a lot](screens/waiting-lots.png) |
 | ![Waiting on, on a phone, normal](screens/waiting-phone-normal.png) | ![Waiting on, on a phone, a lot](screens/waiting-phone-lots.png) |
 
+## Pinned cards
+
+Up to five cards you picked, which the search and filters leave alone. A finished one stays, marked Done, and one that
+has left the board keeps its place with a link to GitLab.
+
+| Normal | A lot |
+|---|---|
+| ![Pinned cards, normal](screens/pinned-normal.png) | ![Pinned cards, a lot](screens/pinned-lots.png) |
+| ![Pinned cards on a phone, normal](screens/pinned-phone-normal.png) | ![Pinned cards on a phone, a lot](screens/pinned-phone-lots.png) |
+
 ## GitLab isn't answering
 
 While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and

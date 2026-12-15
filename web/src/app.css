@@ -446,3 +446,13 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
 .wait-why { color: var(--text-2); }
 .wait-said { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wait-more { margin: 0 0 2px 10px; }
+
+/* Pinned cards: side by side where they fit. */
+.pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 8px; padding: 10px; align-items: start; }
+.pin-gone { display: flex; flex-direction: column; gap: 4px; padding: 11px 13px; border: 1px dashed var(--line-2); border-radius: var(--r); color: var(--muted); font-size: 12.5px; }
+.pin-gone a { align-self: flex-start; overflow-wrap: anywhere; }
+.ed-pin { flex-wrap: nowrap; }
+.ed-cond .ed-pin-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.ed-found { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; }
+.ed-found button { width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.ed-found button:hover, .ed-found button:focus-visible { background: var(--puck-color-surface-hover, rgba(139, 153, 255, .12)); }

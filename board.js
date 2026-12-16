@@ -10,6 +10,7 @@ const { gitlabUrl, createSend, readBody, LAYOUT_MAX } = require('./http');
 const Layout = require('./shared/layout.ts');
 const History = require('./history');
 const Backoff = require('./shared/backoff.ts');
+const Pipelines = require('./shared/pipelines.ts');
 
 function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TOKEN': TOKEN }), store, log = console.log, logError = console.error, onUnauthorized = () => {}, checkRedirect = async () => {}, now = Date.now, random = Math.random }) {
   const WEB = gitlabUrl(CONFIG);
@@ -904,6 +905,63 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     };
   }
 
+  // ---------- the latest pipeline on each project's branch ----------
+
+  const BRANCH_TTL_MS = 2 * 60 * 1000;
+  const PROJECT_TTL_MS = 60 * 60 * 1000;
+  // key -> { at, value, pending }. Holds only what the saved pages ask for now.
+  const branchCache = new Map();
+  const projectCache = new Map();
+  async function projectInfo(path) {
+    const hit = projectCache.get(path);
+    if (hit && now() - hit.at < PROJECT_TTL_MS) return hit.value;
+    const p = await gl(`/projects/${enc(path)}`);
+    const value = { branch: p.default_branch || '', url: p.web_url };
+    projectCache.set(path, { at: now(), value });
+    return value;
+  }
+  async function readBranch({ path, branch }) {
+    const none = { path, branch, ref: branch, url: `${WEB}/${path}`, pipeline: null, failedJobs: [] };
+    try {
+      const project = await projectInfo(path);
+      const ref = branch || project.branch;
+      const out = { ...none, ref, url: project.url || none.url };
+      if (!ref) return out;
+      const [p] = await gl(`/projects/${enc(path)}/pipelines?ref=${enc(ref)}&per_page=1`);
+      if (!p) return out;
+      out.pipeline = { id: p.id, status: p.status, url: p.web_url, at: p.updated_at || p.created_at };
+      // The jobs are a detail: without them the row still shows the failure.
+      if (p.status === 'failed') {
+        const jobs = await gl(`/projects/${enc(path)}/pipelines/${p.id}/jobs?scope[]=failed&per_page=100`).catch(() => []);
+        out.failedJobs = jobs.filter((j) => !j.allow_failure).map((j) => ({ name: j.name, stage: j.stage, url: j.web_url }));
+      }
+      return out;
+    } catch (e) {
+      if (e.status === 404) return { ...none, error: 'notFound' };
+      if (e.status === 403) return { ...none, error: 'noAccess' };
+      throw e;
+    }
+  }
+  function branchPipeline(want, force) {
+    const key = Pipelines.branchKey(want);
+    const hit = branchCache.get(key) || { at: -Infinity, value: null, pending: null };
+    branchCache.set(key, hit);
+    if (hit.pending) return hit.pending;
+    if (!force && now() - hit.at < BRANCH_TTL_MS) return hit.value;
+    const last = () => hit.value || { ...want, ref: want.branch, url: `${WEB}/${want.path}`, pipeline: null, failedJobs: [], error: 'failed' };
+    if (!force && !gate.ready()) return last();
+    hit.pending = readBranch(want).then((value) => { hit.at = now(); hit.value = value; return value; }, last).finally(() => { hit.pending = null; });
+    return hit.pending;
+  }
+  async function projectPipelines(force) {
+    const layout = state.layout || Layout.defaultLayout();
+    if (!Pipelines.hasPipelines(layout)) return { items: [] };
+    const wanted = Pipelines.wantedBranches(layout, Pipelines.followsCards(layout) ? (await boardOrLastGood()).cards : []);
+    const keys = new Set(wanted.map(Pipelines.branchKey));
+    for (const key of branchCache.keys()) if (!keys.has(key)) branchCache.delete(key);
+    return { items: await pool(wanted, 4, (w) => branchPipeline(w, force)) };
+  }
+
   // Files the MR changes, with +/- counts and flags for files that need a second look.
   const SHARED_FILE_RE = /(^|\/)(includes?|inc)\//;
   const SECRET_FILE_RE = /(^|\/)(\.env(\..*)?|auth\.json|credentials\.json|secrets?\.(json|ya?ml))$|\.(pem|key|p12)$/i;
@@ -1183,6 +1241,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
   // ---------- HTTP server ----------
 
   let lastSync = 0;
+  let lastPipelineSync = 0;
   async function handleApi(req, res, url) {
     const p = url.pathname;
     if (req.method === 'GET' && p === '/api/board') {
@@ -1195,6 +1254,11 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       return send(res, 200, { ...board, layout: state.layout || null, outage: outage() });
     }
     if (req.method === 'GET' && p === '/api/history') return send(res, 200, { timeZone: Layout.timeZoneOf(state.layout), ...history });
+    if (req.method === 'GET' && p === '/api/project-pipelines') {
+      const force = url.searchParams.get('refresh') === '1' && Date.now() - lastPipelineSync > 3000;
+      if (force) lastPipelineSync = Date.now();
+      return send(res, 200, await projectPipelines(force));
+    }
     if (req.method === 'GET' && p === '/api/events') return openEvents(req, res);
     if (req.method === 'GET' && p === '/api/live') return send(res, 200, live ? live.status() : { connected: false, disabled: true });
     if (req.method === 'GET' && p === '/api/notifications') return send(res, 200, await getNotifications(url.searchParams.get('refresh') === '1'));

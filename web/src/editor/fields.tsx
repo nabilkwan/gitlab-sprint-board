@@ -3,8 +3,9 @@
 import { useState, type ReactNode } from 'react';
 import * as L from '../../../shared/layout.ts';
 import { findPinned, searchPins } from '../../../shared/pins.ts';
+import { projectsOf } from '../../../shared/pipelines.ts';
 import { S, columnMeta, layoutNow } from '../store.ts';
-import { cx, shortRef } from '../lib/util.tsx';
+import { cx, shortProject, shortRef } from '../lib/util.tsx';
 
 type FieldProps<T> = { value: T; onChange: (v: T) => void; readOnly?: boolean; field?: { label?: string } };
 
@@ -224,6 +225,39 @@ export function PinsField({ value = [], onChange }: FieldProps<string[]>) {
           {query.trim() && (found.length
             ? <ul className="ed-found">{found.map((f) => <li key={f.ref}><button type="button" onClick={() => add(f.ref)}><b>{shortRef(f.ref)}</b> {f.title}</button></li>)}</ul>
             : <div className="ed-sub">No other card on your board matches.</div>)}
+        </>
+      )}
+    </div>
+  );
+}
+
+// Projects from the board or typed by path, each with its branch. The same project can be there twice, for two branches.
+export function ProjectsField({ value = [], onChange }: FieldProps<L.ProjectBranch[]>) {
+  const [query, setQuery] = useState('');
+  const open = new Set(value.filter((p) => !p.branch).map((p) => p.path));
+  const typed = query.trim().replace(/^https?:\/\/[^/]+\//, '').replace(/\/-\/.*$/, '').replace(/\/$/, '');
+  const known = projectsOf(S.board?.cards || []).filter((p) => !open.has(p) && p.toLowerCase().includes(typed.toLowerCase())).slice(0, 8);
+  const isPath = /^\w[\w.-]*(\/\w[\w.-]*)+$/.test(typed) && !open.has(typed);
+  const found = isPath && !known.includes(typed) ? [...known, typed] : known;
+  const add = (path: string) => { onChange([...value, { path, branch: '' }]); setQuery(''); };
+  return (
+    <div className="ed-row">
+      <Label>Projects</Label>
+      {!value.length && <div className="ed-sub">The projects your cards come from, on their default branch. Add some to choose your own.</div>}
+      {value.map((p, i) => (
+        <div key={i} className="ed-cond ed-project">
+          <span className="ed-pin-name" title={p.path}><b>{shortProject(p.path)}</b></span>
+          <button type="button" className="btn btn-sm btn-ghost" title="Move up" aria-label={`Move ${p.path} up`} disabled={!i} onClick={() => onChange([...value.slice(0, i - 1), p, value[i - 1], ...value.slice(i + 1)])}>↑</button>
+          <button type="button" className="btn btn-sm btn-ghost" title="Remove" aria-label={`Remove ${p.path}`} onClick={() => onChange(value.filter((_, n) => n !== i))}>✕</button>
+          <input type="text" value={p.branch} placeholder="Default branch" aria-label={`Branch of ${p.path}`} onChange={(e) => onChange(value.map((x, n) => (n === i ? { ...x, branch: e.target.value } : x)))} />
+        </div>
+      ))}
+      {value.length >= L.MAX_PROJECTS ? <div className="ed-sub">That's all {L.MAX_PROJECTS}. Remove one to add another.</div> : (
+        <>
+          <div className="ed-cond"><input type="text" value={query} placeholder="group/project or a link" aria-label="Find a project to add" onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && found.length) { e.preventDefault(); add(isPath ? typed : found[0]); } }} /></div>
+          {found.length > 0 ? <ul className="ed-found">{found.map((path) => <li key={path}><button type="button" title={path} onClick={() => add(path)}><b>{shortProject(path)}</b></button></li>)}</ul>
+            : typed && <div className="ed-sub">{open.has(typed) ? 'Already here. Give it a branch first to add it again.' : 'Type the whole path, such as group/project.'}</div>}
         </>
       )}
     </div>

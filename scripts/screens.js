@@ -222,6 +222,24 @@ function pinnedLayout(data) {
   return L.sanitize(layout);
 }
 
+// The latest pipeline of every project above the board: one failed, one running, one on a second branch, one out of reach.
+function projectPipelinesLayout() {
+  const layout = L.defaultLayout('classic');
+  const projects = [...PROJECTS.map(([path]) => ({ path, branch: '' })), { path: 'demo/api', branch: 'release/2.4' }, { path: 'demo/design-system', branch: '' }];
+  layout.page.content[2].props.items.unshift({ type: 'ProjectPipelines', props: { id: 'ProjectPipelines-1', style: {}, projects } });
+  return L.sanitize(layout);
+}
+// With a lot, every project is failing on several jobs.
+function projectPipelines(level) {
+  const statuses = ['success', 'failed', 'running', 'success', 'success'];
+  const jobs = ['unit tests', 'lint and type checks', 'build image', 'browser tests'].map((name) => ({ name, stage: 'test', url: '#' }));
+  return { items: projectPipelinesLayout().page.content[2].props.items[0].props.projects.map((p, i) => {
+    const status = level === 'lots' ? 'failed' : statuses[i];
+    const ok = i < statuses.length;
+    return { ...p, ref: p.branch || 'main', url: '#', error: ok ? undefined : 'noAccess', pipeline: ok ? { id: i, status, url: '#', at: ago((2 + i * 9) / 24) } : null, failedJobs: ok && status === 'failed' ? jobs.slice(0, level === 'lots' ? 4 : 1) : [] };
+  }) };
+}
+
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -243,6 +261,8 @@ const SHOTS = [
   { name: 'waiting-phone', title: 'Waiting on, on a phone', layout: waitingLayout, size: PHONE, phone: true },
   { name: 'pinned', title: 'Pinned cards', layout: pinnedLayout, size: DESKTOP },
   { name: 'pinned-phone', title: 'Pinned cards on a phone', layout: pinnedLayout, size: PHONE, phone: true },
+  { name: 'pipelines', title: 'Pipelines by project', layout: projectPipelinesLayout, size: DESKTOP },
+  { name: 'pipelines-phone', title: 'Pipelines by project, on a phone', layout: projectPipelinesLayout, size: PHONE, phone: true },
   { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
   { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];
@@ -280,6 +300,7 @@ async function main() {
         await page.route(/\/api\/board(\?.*)?$/, (r) => r.fulfill(json({ ...data.board, layout: shot.layout ? shot.layout(data) : L.defaultLayout(shot.template), ...(shot.outage && outageBoard()) })));
         await page.route(/\/api\/notifications(\?.*)?$/, (r) => r.fulfill(json(data.notifications)));
         await page.route(/\/api\/mentions(\?.*)?$/, (r) => r.fulfill(json(data.mentions)));
+        await page.route(/\/api\/project-pipelines(\?.*)?$/, (r) => r.fulfill(json(projectPipelines(level))));
         await page.goto(h.origin);
         await page.waitForSelector('.part-Board .column');
         await page.waitForTimeout(500);

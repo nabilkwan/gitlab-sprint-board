@@ -146,6 +146,16 @@ has left the board keeps its place with a link to GitLab.
 | ![Pinned cards, normal](screens/pinned-normal.png) | ![Pinned cards, a lot](screens/pinned-lots.png) |
 | ![Pinned cards on a phone, normal](screens/pinned-phone-normal.png) | ![Pinned cards on a phone, a lot](screens/pinned-phone-lots.png) |
 
+## Pipelines by project
+
+The latest pipeline on each project's branch, the failing ones first with the job that failed. The same project can be
+there twice, for two branches.
+
+| Normal | A lot |
+|---|---|
+| ![Pipelines by project, normal](screens/pipelines-normal.png) | ![Pipelines by project, a lot](screens/pipelines-lots.png) |
+| ![Pipelines by project on a phone, normal](screens/pipelines-phone-normal.png) | ![Pipelines by project on a phone, a lot](screens/pipelines-phone-lots.png) |
+
 ## GitLab isn't answering
 
 While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and

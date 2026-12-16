@@ -2,6 +2,7 @@
 // every change redraws the parts that use it.
 import { useSyncExternalStore } from 'react';
 import * as L from '../../shared/layout.ts';
+import { hasPipelines, type BranchPipeline } from '../../shared/pipelines.ts';
 import { api, setShortNames, shortRef, shortTime } from './lib/util.tsx';
 
 const POLL_MS = 60 * 1000;
@@ -63,6 +64,8 @@ export const S = {
   dialog: null as DialogName,
   listCol: 'review',
   mentions: { data: null as any, tab: 'pending', bots: false, error: '' },
+  // The latest pipeline on each project's branch, for the sections that show them.
+  pipelines: { items: null as null | BranchPipeline[], error: '' },
   dragId: null as string | null,
   topOpen: false,
   filtersOpen: false,
@@ -244,6 +247,8 @@ export async function load(force = false, manual = force) {
         toast("Your saved board couldn't be shown, so the default board is showing. Edit board and Save to fix it.", true);
       }
     }
+    // Not from the sections that show them: the editor remakes those on every change, which would ask again each time.
+    loadPipelines(manual);
     S.lastSync = Date.now();
     S.failures = 0;
     S.loadError = '';
@@ -279,6 +284,17 @@ export async function loadMentions(force = false) {
     S.mentions.error = '';
   } catch (e: any) {
     S.mentions.error = e.message;
+  }
+  emit();
+}
+
+// Asked for only when the saved page has a section that shows them; the server keeps its answers for two minutes.
+export async function loadPipelines(force = false) {
+  if (!hasPipelines(S.layout)) return;
+  try {
+    S.pipelines = { items: (await api('/api/project-pipelines' + (force ? '?refresh=1' : ''))).items, error: '' };
+  } catch (e: any) {
+    S.pipelines = { ...S.pipelines, error: e.message };
   }
   emit();
 }
@@ -359,6 +375,7 @@ export async function saveLayout(layout: L.Layout) {
   const saved = await api('/api/layout', { layout });
   S.layout = L.sanitize(saved.layout);
   emit();
+  loadPipelines();
   // What the board tracks changed, so fetch the cards again.
   if (saved.refetch) load(true, false);
 }

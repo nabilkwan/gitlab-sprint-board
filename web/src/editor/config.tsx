@@ -11,6 +11,7 @@ import { ChartPart } from '../parts/Chart.tsx';
 import { DueTimelinePart } from '../parts/DueTimeline.tsx';
 import { WaitingOnPart } from '../parts/WaitingOn.tsx';
 import { PinnedPart } from '../parts/Pinned.tsx';
+import { ProjectPipelinesPart } from '../parts/ProjectPipelines.tsx';
 import { PartBoundary } from '../parts/Boundary.tsx';
 import { useFillScreen } from '../parts/FillScreen.ts';
 import * as F from './fields.tsx';
@@ -23,7 +24,7 @@ const RENDER: Record<string, ComponentType<any>> = {
   Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
   Board: BoardPart, Column: ColumnPart, Urgent: UrgentPart,
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
-  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Chart: ChartPart, DueTimeline: DueTimelinePart, WaitingOn: WaitingOnPart, Pinned: PinnedPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
+  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Chart: ChartPart, DueTimeline: DueTimelinePart, WaitingOn: WaitingOnPart, Pinned: PinnedPart, ProjectPipelines: ProjectPipelinesPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
   Heading: Sec.HeadingPart, Text: Sec.TextPart, Spacer: Sec.SpacerPart,
   Split: B.SplitPart, Box: B.BoxPart, Columns: B.ColumnsPart, Tabs: B.TabsPart, Fold: B.FoldPart, Image: B.ImagePart, Icon: B.IconPart, LinkButton: B.LinkButtonPart,
   Badge: B.BadgePart, Callout: B.CalloutPart, Quote: B.QuotePart, Code: B.CodePart, List: B.ListPart, Table: B.TablePart, Markdown: B.MarkdownPart, Progress: B.ProgressPart,
@@ -72,6 +73,7 @@ function fieldFor(type: string, key: string, p: any): Field | null {
     case 'cardParts': return custom('Card details', F.CardPartsField);
     case 'links': return custom('Links', F.LinksField);
     case 'pins': return custom('Cards', F.PinsField);
+    case 'projects': return custom('Projects', F.ProjectsField);
     case 'columnRef': return custom('Column', F.ColumnRefField);
     case 'pageRef': return custom('Page', F.PageRefField);
     case 'url': return { type: 'text', label };
@@ -90,7 +92,7 @@ function defaultFor(p: any): unknown {
     case 'bool': return p.fallback;
     case 'int': return p.fallback;
     case 'color': return p.fallback;
-    case 'statuses': case 'conditions': case 'filter': case 'rules': case 'links': case 'pins': case 'slot': return [];
+    case 'statuses': case 'conditions': case 'filter': case 'rules': case 'links': case 'pins': case 'projects': case 'slot': return [];
     case 'picks': return [...p.fallback];
     case 'sources': return L.sourcesOf(null);
     case 'cardParts': return Object.fromEntries(L.CARD_PARTS.map((k) => [k, true]));

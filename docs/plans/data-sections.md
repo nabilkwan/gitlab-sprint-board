@@ -49,8 +49,9 @@ The server fetches this data only when a saved page has a section that needs it.
 
 - **Milestone progress:** pick a milestone from your cards, or "the one due next". GitLab's counts for everyone in it
   (open/closed) and its dates, cached 5 minutes; a progress bar, days left, and your items underneath.
-- **Pipelines per project:** the latest pipeline on each project's default branch (status, age, failing job), for up to
-  8 projects (the ones your cards come from by default), cached 2 minutes.
+- **Pipelines per project** (first): the latest pipeline on each project's branch (status, age, failing job), for up to
+  8 projects (the ones your cards come from by default), cached 2 minutes. Each project uses its default branch, or one
+  you name; the same project can be there twice, for two branches. At most 24 branches per board.
 - **Activity feed:** GitLab notifications (last 30 days) plus the board's history (moves, done), newest first, filterable
   by kind, 50 at a time.
 - **Charts over time:** cards per column (stacked area), finished per week, median days in each column; 14, 30 (default)

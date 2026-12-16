@@ -136,6 +136,22 @@ export const MAX_PINS = 5;
 const PIN = /^\w[\w.-]*(\/\w[\w.-]*)+[#!]\d{1,10}$/;
 const pins = (input: unknown): string[] => [...new Set(Array.isArray(input) ? input : [])].filter((v): v is string => typeof v === 'string' && v.length <= 300 && PIN.test(v)).slice(0, MAX_PINS);
 
+// Projects whose pipelines are shown, each with a branch, or '' for the project's own default branch.
+export const MAX_PROJECTS = 8;
+export type ProjectBranch = { path: string; branch: string };
+const PROJECT = /^\w[\w.-]*(\/\w[\w.-]*)+$/;
+const BRANCH = /^\w(?!.*\.\.)[\w./+#@-]{0,199}$/;
+function projects(input: unknown): ProjectBranch[] {
+  const out = new Map<string, ProjectBranch>();
+  for (const p of Array.isArray(input) ? input.slice(0, 30) : []) {
+    if (!isObj(p)) continue;
+    const path = text(p.path, 200);
+    const branch = text(p.branch, 200);
+    if (PROJECT.test(path) && (!branch || BRANCH.test(branch))) out.set(`${path}@${branch}`, { path, branch });
+  }
+  return [...out.values()].slice(0, MAX_PROJECTS);
+}
+
 // ---------- the page design (the root of the tree) ----------
 
 export const LOOK = {
@@ -236,6 +252,7 @@ type PropSpec =
   | { kind: 'cardParts' }
   | { kind: 'links' }
   | { kind: 'pins' }
+  | { kind: 'projects' }
   | { kind: 'url' }
   | { kind: 'image' }
   | { kind: 'slot'; allow?: readonly string[] };
@@ -380,6 +397,10 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
     name: 'Pinned cards', about: 'Up to five cards you pick, always in view whatever the search and filters.', kind: 'data',
     props: { title: sectionTitle, pins: { kind: 'pins' } },
   },
+  ProjectPipelines: {
+    name: 'Pipelines by project', about: 'The latest pipeline on each project\'s branch, and the job that failed it.', kind: 'data',
+    props: { title: sectionTitle, projects: { kind: 'projects' } },
+  },
   CardList: {
     name: 'Card list', about: 'The cards that match your rules, as rows, cards or a table.', kind: 'data',
     props: {
@@ -473,6 +494,7 @@ export function sanitize(input: unknown): Layout {
         case 'cardParts': props[key] = cardParts(v); break;
         case 'links': props[key] = links(v); break;
         case 'pins': props[key] = pins(v); break;
+        case 'projects': props[key] = projects(v); break;
         case 'url': props[key] = typeof v === 'string' && v.length <= 500 && /^https?:\/\/[^\s/]+\S*$/i.test(v.trim()) ? v.trim() : ''; break;
         case 'image': {
           // A link is loaded by the viewer's browser and takes almost no room; an upload is stored in the page.

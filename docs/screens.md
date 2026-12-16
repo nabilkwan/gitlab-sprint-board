@@ -166,6 +166,18 @@ changed column, and finished work. The buttons show one kind at a time, and the 
 | ![Activity, normal](screens/activity-normal.png) | ![Activity, a lot](screens/activity-lots.png) |
 | ![Activity on a phone, normal](screens/activity-phone-normal.png) | ![Activity on a phone, a lot](screens/activity-phone-lots.png) |
 
+## Designs and font size
+
+Two of the 15 ready-made designs, and the largest of the six font sizes (140%). The card panel and the dialogs follow
+the font size too.
+
+| Normal | A lot |
+|---|---|
+| ![Harbor design, normal](screens/design-harbor-normal.png) | ![Harbor design, a lot](screens/design-harbor-lots.png) |
+| ![Sand design, normal](screens/design-sand-normal.png) | ![Sand design, a lot](screens/design-sand-lots.png) |
+| ![Largest font size, normal](screens/font-size-normal.png) | ![Largest font size, a lot](screens/font-size-lots.png) |
+| ![Largest font size on a phone, normal](screens/font-size-phone-normal.png) | ![Largest font size on a phone, a lot](screens/font-size-phone-lots.png) |
+
 ## GitLab isn't answering
 
 While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and

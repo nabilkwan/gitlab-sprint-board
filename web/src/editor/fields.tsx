@@ -299,7 +299,7 @@ const STYLE_GROUPS: [string, (keyof typeof L.STYLE)[]][] = [
   ['Text', ['title', 'titleSize', 'textSize', 'align']],
   ['Show on', ['show']],
 ];
-const STYLE_NAMES: Record<string, string> = { title: 'Title', titleSize: 'Title size', textSize: 'Text size', show: 'Screens', padding: 'Space inside' };
+const STYLE_NAMES: Record<string, string> = { title: 'Title', titleSize: 'Title size', textSize: 'Font size', show: 'Screens', padding: 'Space inside' };
 const DEFAULT_NAMES: Record<string, string> = { title: 'Shown', show: 'Every screen', width: 'Automatic', height: 'Automatic', border: 'Normal', corners: 'Page default', shadow: 'Normal', padding: 'Normal', titleSize: 'Normal', textSize: 'Normal', align: 'Left' };
 const VALUE_NAMES: Record<string, string> = { wide: 'Wide screens only', phone: 'Phones only', screen: 'Fill the screen', fill: 'Fill the space', hidden: 'Hidden' };
 

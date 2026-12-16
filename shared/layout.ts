@@ -155,16 +155,22 @@ function projects(input: unknown): ProjectBranch[] {
 // ---------- the page design (the root of the tree) ----------
 
 export const LOOK = {
-  theme: ['dark', 'light'],
+  theme: ['dark', 'black', 'slate', 'navy', 'forest', 'plum', 'coffee', 'contrast', 'light', 'sand', 'mint', 'rose'],
   density: ['normal', 'compact', 'roomy'],
   font: ['system', 'rounded', 'serif', 'mono'],
-  textSize: ['normal', 'small', 'large'],
+  textSize: ['normal', 'smaller', 'small', 'large', 'larger', 'largest'],
   corners: ['normal', 'square', 'round'],
   background: ['plain', 'glow', 'dots', 'grid', 'stripes'],
   width: ['full', 'wide', 'narrow'],
   gap: ['normal', 'tight', 'loose'],
 } as const;
 export type Look = { [K in keyof typeof LOOK]: (typeof LOOK)[K][number] } & { accent: string; backgroundColor: string | null; timeZone: string };
+// The colors of each theme are in public/styles.css. Light ones also use the light theme's darker chips and charts.
+export const isLight = (theme: string): boolean => ['light', 'sand', 'mint', 'rose'].includes(theme);
+export const TEXT_SIZES: { value: Look['textSize']; percent: number }[] = [
+  { value: 'smaller', percent: 80 }, { value: 'small', percent: 90 }, { value: 'normal', percent: 100 },
+  { value: 'large', percent: 112 }, { value: 'larger', percent: 125 }, { value: 'largest', percent: 140 },
+];
 function look(input: unknown): Look {
   const l = isObj(input) ? input : {};
   const out = {} as Obj;
@@ -207,7 +213,7 @@ export const STYLE = {
   shadow: ['none', 'soft', 'strong'],
   title: ['hidden'],
   titleSize: ['small', 'large'],
-  textSize: ['small', 'large'],
+  textSize: ['smaller', 'small', 'large', 'larger', 'largest'],
   align: ['center', 'right'],
   width: ['fill', 'quarter', 'third', 'half', 'twoThirds', 'threeQuarters', 'full'],
   height: ['short', 'medium', 'tall', 'screen'],
@@ -939,6 +945,16 @@ export const DESIGNS: Record<string, { name: string; about: string; look: Partia
   terminal: { name: 'Terminal', about: 'Green on black, monospace and tight.', look: { accent: '#22c55e', font: 'mono', corners: 'square', background: 'grid', backgroundColor: '#050a06', density: 'compact', gap: 'tight' } },
   candy: { name: 'Candy', about: 'Light pink, rounded and roomy.', look: { theme: 'light', accent: '#db2777', font: 'rounded', corners: 'round', background: 'dots', backgroundColor: '#fdf2f8', density: 'roomy' } },
   ocean: { name: 'Ocean', about: 'Deep blue with a soft glow.', look: { accent: '#38bdf8', font: 'rounded', corners: 'round', background: 'glow', backgroundColor: '#04121f' } },
+  carbon: { name: 'Carbon', about: 'True black with an amber accent.', look: { theme: 'black', accent: '#f59e0b' } },
+  slate: { name: 'Slate', about: 'Soft grey, easy on the eyes.', look: { theme: 'slate', accent: '#88c0d0' } },
+  harbor: { name: 'Harbor', about: 'Navy with clear blue.', look: { theme: 'navy', accent: '#5eb1ff' } },
+  forest: { name: 'Forest', about: 'Dark green and rounded.', look: { theme: 'forest', accent: '#4ade80', font: 'rounded', corners: 'round' } },
+  plum: { name: 'Plum', about: 'Deep purple with a soft glow.', look: { theme: 'plum', accent: '#c084fc', background: 'glow' } },
+  coffee: { name: 'Coffee', about: 'Warm brown and serif.', look: { theme: 'coffee', accent: '#f0a35e', font: 'serif' } },
+  sand: { name: 'Sand', about: 'Light and warm, like paper.', look: { theme: 'sand', accent: '#b45309' } },
+  mint: { name: 'Mint', about: 'Light and fresh green.', look: { theme: 'mint', accent: '#0f766e', corners: 'round' } },
+  rose: { name: 'Rose', about: 'Light pink, calm and rounded.', look: { theme: 'rose', accent: '#be185d', font: 'rounded', corners: 'round' } },
+  contrast: { name: 'High contrast', about: 'White on black, strong lines, larger text.', look: { theme: 'contrast', accent: '#ffd60a', textSize: 'large' } },
 };
 
 // The board as it started, with fresh ids each time.

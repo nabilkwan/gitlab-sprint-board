@@ -152,6 +152,8 @@ function PageRoot({ children, look, editing }: { children: ReactNode; look: L.Lo
   useEffect(() => {
     const root = document.documentElement;
     for (const k of Object.keys(L.LOOK)) root.dataset[k === 'background' ? 'pageBg' : k] = (look as any)[k];
+    root.dataset.theme = L.isLight(look.theme) ? 'light' : 'dark';
+    if (look.theme === 'dark' || look.theme === 'light') delete root.dataset.palette; else root.dataset.palette = look.theme;
     root.style.setProperty('--accent', look.accent || L.DEFAULT_ACCENT);
     if (look.backgroundColor) root.style.setProperty('--page-bg', look.backgroundColor); else root.style.removeProperty('--page-bg');
   });
@@ -160,7 +162,7 @@ function PageRoot({ children, look, editing }: { children: ReactNode; look: L.Lo
 }
 
 const lookFields: Record<string, Field> = Object.fromEntries([
-  ...Object.entries(L.LOOK).map(([k, values]) => [k, { type: 'select', label: { textSize: 'Text size', background: 'Background pattern', gap: 'Space between parts' }[k] || F.words(k), options: values.map((v) => ({ label: F.words(v), value: v })) }]),
+  ...Object.entries(L.LOOK).map(([k, values]) => [k, { type: 'select', label: { textSize: 'Font size', background: 'Background pattern', gap: 'Space between parts' }[k] || F.words(k), options: k === 'textSize' ? L.TEXT_SIZES.map((s) => ({ label: `${F.words(s.value)} (${s.percent}%)`, value: s.value })) : values.map((v) => ({ label: v === 'contrast' ? 'High contrast' : F.words(v), value: v })) }]),
   ['accent', custom('Accent color', F.ColorField(L.DEFAULT_ACCENT))],
   ['backgroundColor', custom('Background color', ({ value, onChange }: any) => (
     <div className="ed-field ed-color"><F.ColorInput value={value} fallback="#0b0e14" onChange={onChange} /><span className="ed-color-name">Background color</span>{value && <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(null)}>Theme default</button>}</div>

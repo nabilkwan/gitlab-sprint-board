@@ -41,9 +41,10 @@ export function DesignsField() {
       {Object.entries(L.DESIGNS).map(([k, d]) => {
         const look = { ...base, ...d.look };
         return (
-          <button key={k} type="button" className="ed-design" data-d-theme={look.theme} style={{ '--d-bg': look.backgroundColor || (look.theme === 'light' ? '#f6f7fb' : '#0b0e14'), '--d-accent': look.accent } as CSSProperties}
+          <button key={k} type="button" className="ed-design"
             onClick={() => edit((data) => { data.root.props = { ...data.root.props, ...base, ...d.look }; })}>
-            <span className="ed-design-swatch"><i /><i /><i /></span>
+            <span className="ed-design-swatch" data-theme={L.isLight(look.theme) ? 'light' : 'dark'} data-palette={look.theme}
+              style={{ '--d-bg': look.backgroundColor || (look.theme === 'light' ? '#f6f7fb' : look.theme === 'dark' ? '#0b0e14' : 'var(--bg)'), '--d-accent': look.accent } as CSSProperties}><i /><i /><i /></span>
             <b>{d.name}</b><span>{d.about}</span>
           </button>
         );

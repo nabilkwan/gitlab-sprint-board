@@ -258,6 +258,12 @@ function historyOf(cards) {
   return { v: 1, timeZone: 'UTC', days: [], cards: out };
 }
 
+// A ready-made design on the board with a sidebar, at any font size.
+const designLayout = (design, textSize = 'normal') => () => {
+  const layout = L.defaultLayout('sidebar');
+  Object.assign(layout.page.root.props, L.DESIGNS[design].look, { textSize });
+  return layout;
+};
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -283,6 +289,10 @@ const SHOTS = [
   { name: 'pipelines-phone', title: 'Pipelines by project, on a phone', layout: projectPipelinesLayout, size: PHONE, phone: true },
   { name: 'activity', title: 'Activity', layout: activityLayout, size: DESKTOP },
   { name: 'activity-phone', title: 'Activity on a phone', layout: activityLayout, size: PHONE, phone: true },
+  { name: 'design-harbor', title: 'Harbor design', layout: designLayout('harbor'), size: DESKTOP },
+  { name: 'design-sand', title: 'Sand design', layout: designLayout('sand'), size: DESKTOP },
+  { name: 'font-size', title: 'Largest font size', layout: designLayout('midnight', 'largest'), size: DESKTOP },
+  { name: 'font-size-phone', title: 'Largest font size on a phone', layout: designLayout('midnight', 'largest'), size: PHONE, phone: true },
   { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
   { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];

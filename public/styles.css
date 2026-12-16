@@ -711,6 +711,62 @@ select.col-select {
 [data-theme="light"] .pill.test { color: #6941c6; }
 [data-theme="light"] .pill.closed { color: #475467; }
 [data-theme="light"] .pill.new { color: #fff; }
+[data-theme="light"] { --ok: #0a7d53; --warn: #8a5100; --bad: #c0281c; --run: #1d5fbf; }
+:where([data-theme="light"]) a { color: #3f4fd1; }
+[data-theme="light"] .notif-kind.k-comment { color: #1d5fbf; }
+[data-theme="light"] .notif-kind.k-mention, [data-theme="light"] .validate-btn, [data-theme="light"] .md a.user-mention, [data-theme="light"] .md a.gfm-project_member { color: #6941c6; }
+[data-theme="light"] .notif-kind.k-assigned { color: #05623f; }
+[data-theme="light"] .notif-kind.k-review, [data-theme="light"] .file-warn { color: #8a5100; }
+[data-theme="light"] .notif-kind.k-fail, [data-theme="light"] .file-warn.bad { color: #b42318; }
+
+/* More themes. data-theme says whether each is a light or a dark one, data-palette which one. */
+[data-palette=black] {
+  --bg: #000000; --bg-2: #0a0a0a; --surface: #121212; --surface-2: #1a1a1a; --surface-3: #242424; --line: #2a2a2a; --line-2: #3a3a3a;
+  --text: #ededed; --text-2: #c0c0c0; --muted: #949494; --faint: #757575;
+}
+[data-palette=slate] {
+  --bg: #20242c; --bg-2: #252a33; --surface: #2c323d; --surface-2: #343b47; --surface-3: #3e4654; --line: #3b4350; --line-2: #4b5565;
+  --text: #eceff4; --text-2: #c8cfda; --muted: #a9b2c1; --faint: #858fa0;
+}
+[data-palette=navy] {
+  --bg: #0a1628; --bg-2: #0e1d33; --surface: #132540; --surface-2: #1a2f4f; --surface-3: #223b61; --line: #20365a; --line-2: #2d4a77;
+  --text: #e4edf9; --text-2: #b5c7e0; --muted: #8fa4c3; --faint: #6d83a5;
+}
+[data-palette=forest] {
+  --bg: #0c1511; --bg-2: #101c17; --surface: #15241d; --surface-2: #1b2e25; --surface-3: #233a2f; --line: #243a30; --line-2: #335043;
+  --text: #e4efe8; --text-2: #b6cabe; --muted: #8fa699; --faint: #6d8477;
+}
+[data-palette=plum] {
+  --bg: #160f1e; --bg-2: #1c1427; --surface: #241a31; --surface-2: #2d213d; --surface-3: #392a4c; --line: #35284a; --line-2: #493863;
+  --text: #efe7f7; --text-2: #cbbddb; --muted: #a796bb; --faint: #85739b;
+}
+[data-palette=coffee] {
+  --bg: #17110d; --bg-2: #1e1712; --surface: #271e17; --surface-2: #31261d; --surface-3: #3d3025; --line: #3a2e24; --line-2: #524234;
+  --text: #f2e9e0; --text-2: #d2c3b4; --muted: #b09d8a; --faint: #8a7866;
+}
+[data-palette=contrast] {
+  --bg: #000000; --bg-2: #000000; --surface: #0a0a0a; --surface-2: #141414; --surface-3: #222222; --line: #6b6b6b; --line-2: #9a9a9a;
+  --text: #ffffff; --text-2: #f0f0f0; --muted: #d6d6d6; --faint: #b8b8b8;
+}
+[data-palette=sand] {
+  --bg: #f6f0e4; --bg-2: #f0e8d8; --surface: #fffbf2; --surface-2: #f7f0e2; --surface-3: #ece1cc; --line: #e2d6bf; --line-2: #cdbd9f;
+  --text: #2a2115; --text-2: #4c4030; --muted: #685a44; --faint: #847359;
+}
+[data-palette=mint] {
+  --bg: #edf6f1; --bg-2: #e4f0ea; --surface: #ffffff; --surface-2: #f1f8f4; --surface-3: #dcebe3; --line: #cfe2d8; --line-2: #b3cfc1;
+  --text: #12211a; --text-2: #33483e; --muted: #50665b; --faint: #70867b;
+}
+[data-palette=rose] {
+  --bg: #fbf1f3; --bg-2: #f6e8ec; --surface: #fffdfd; --surface-2: #faf0f2; --surface-3: #f0dde2; --line: #ebd5db; --line-2: #d8b8c1;
+  --text: #2a151b; --text-2: #513740; --muted: #725354; --faint: #8f717a;
+}
+html[data-palette] body { background: var(--bg); }
+html[data-palette] .topbar { background: color-mix(in srgb, var(--bg) 80%, transparent); }
+html[data-palette] .filterbar { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+html[data-palette][data-theme=dark] .btn-primary { background: color-mix(in srgb, var(--accent) 26%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 48%, var(--surface)); }
+html[data-palette][data-theme=dark] .btn-primary:hover { background: color-mix(in srgb, var(--accent) 36%, var(--surface)); }
+[data-palette=contrast] .badge, [data-palette=contrast] .urgent-lane .column-count { color: #000; }
+html[data-palette] .mr-tab.active { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 
 /* ---------- editor settings fields (web/src/editor/fields.tsx) ---------- */
 .ed-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; }
@@ -749,8 +805,11 @@ html[data-font=serif] { --font: ui-serif, "Iowan Old Style", "Charter", Georgia,
 html[data-font=mono] { --font: var(--mono); }
 html[data-corners=square] { --r: 0px; --r-sm: 0px; --r-blk: 0px; }
 html[data-corners=round] { --r: 16px; --r-sm: 10px; --r-blk: 22px; }
+html[data-text-size=smaller] { --page-zoom: .8; }
 html[data-text-size=small] { --page-zoom: .9; }
 html[data-text-size=large] { --page-zoom: 1.12; }
+html[data-text-size=larger] { --page-zoom: 1.25; }
+html[data-text-size=largest] { --page-zoom: 1.4; }
 
 /* ---------- one section's design (block style) ---------- */
 .blk { --sec-r: var(--r-blk, 12px); }
@@ -800,7 +859,7 @@ html[data-text-size=large] { --page-zoom: 1.12; }
 .ed-design > span:last-child { font-size: 11.5px; color: var(--muted); }
 .ed-design-swatch { display: flex; gap: 4px; width: 100%; height: 34px; padding: 6px; margin-bottom: 4px; border-radius: 7px; background: var(--d-bg); border: 1px solid var(--line); }
 .ed-design-swatch i { flex: 1; border-radius: 4px; background: color-mix(in srgb, var(--d-accent) 30%, transparent); border-top: 3px solid var(--d-accent); }
-.ed-design[data-d-theme=light] .ed-design-swatch { border-color: #d8deea; }
+.ed-design-swatch[data-theme=light] { border-color: #d8deea; }
 .ed-color { gap: 8px; }
 .ed-color-name { min-width: 84px; font-size: 13px; }
 html[data-corners=square] .lane-tab, html[data-corners=square] .lane-tab .n { border-radius: 0; }

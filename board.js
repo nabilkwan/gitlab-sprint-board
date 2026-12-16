@@ -735,6 +735,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
         othersEvents: i.__events || [],
         dueDate: i.due_date,
         tracked: !!i.__tracked,
+        assigned: (i.assignees || []).some((a) => a.username === CONFIG.me),
         request: i.author?.username === CONFIG.me,
       })),
       mrs: mrList.sort((a, b) => Number(a.isTest) - Number(b.isTest) || (a.state === 'closed') - (b.state === 'closed')),

@@ -2,9 +2,9 @@
 type Thread = { noteId: number; by: string; lastBy: string; at: string; excerpt: string };
 type WaitMr = {
   key: string; ref: string; title: string; url: string; state: string; draft?: boolean; author?: string; assignees?: string[]; reviewers?: string[];
-  approvedByMe?: boolean; awaiting?: string[]; threads?: Thread[]; updatedAt: string; error?: string;
+  approvedByMe?: boolean; awaiting?: string[]; threads?: Thread[]; homeRefs?: string[]; updatedAt: string; error?: string;
 };
-export type WaitCard = { id: string; mrs?: WaitMr[] };
+export type WaitCard = { id: string; issues?: { ref?: string; assigned?: boolean }[]; mrs?: WaitMr[] };
 export type Mention = { pending: boolean; bot: boolean; targetState?: string; ref: string; title: string; url: string; author: { username: string }; at: string; excerpt?: string; cardId?: string | null };
 // One MR or work item a person is waited on for (or waits on you for), and why. since is when it last moved.
 export type WaitItem = { ref: string; title: string; url: string; cardId: string | null; mrKey: string | null; since: string; review: boolean; threads: number; mention: boolean; excerpt: string };
@@ -12,6 +12,9 @@ export type WaitPerson = { who: string; since: string; items: WaitItem[] };
 
 const time = (t: string) => Date.parse(t) || 0;
 const oldest = (a: string, b: string) => (time(b) < time(a) ? b : a);
+const numberOf = (ref = '') => ref.slice(ref.lastIndexOf('#') + 1);
+// Whether the MR is for a work item assigned to you, even when a bot opened it. Its tests in another project share the number.
+const forYourWork = (card: WaitCard, mr: WaitMr) => (card.issues || []).some((i) => i.assigned && mr.homeRefs?.some((r) => numberOf(r) === numberOf(i.ref)));
 const longestFirst = (a: { since: string }, b: { since: string }) => time(a.since) - time(b.since);
 
 // mode "others": what you wait for. mode "me": what waits for you. A thread waits on whoever didn't speak last,
@@ -32,10 +35,11 @@ export function waitingOn({ cards, mentions, me, mode }: { cards: WaitCard[]; me
 
   const mrs = new Map<string, { mr: WaitMr; cardId: string }>();
   for (const c of cards) for (const mr of c.mrs || []) if (mr.state === 'opened' && !mr.error && !mrs.has(mr.key)) mrs.set(mr.key, { mr, cardId: c.id });
+  const yourWork = new Set(cards.flatMap((c) => (c.mrs || []).filter((mr) => forYourWork(c, mr)).map((mr) => mr.key)));
   const listed = new Set<number>();
   for (const { mr, cardId } of mrs.values()) {
     const on = { ref: mr.ref, title: mr.title, url: mr.url, cardId, mrKey: mr.key };
-    const mine = mr.author === me || !!mr.assignees?.includes(me);
+    const mine = mr.author === me || !!mr.assignees?.includes(me) || yourWork.has(mr.key);
     // The other side of a thread: whoever opened it, or the MR's author when you did.
     const threads = (mr.threads || []).filter((t) => (t.by === me ? mr.author !== me : mine)).map((t) => ({ ...t, who: t.by === me ? mr.author! : t.by, yourTurn: t.lastBy !== me }));
     for (const t of threads) {

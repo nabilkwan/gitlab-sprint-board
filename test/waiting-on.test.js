@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startHub, mrFor } = require('./helpers.js');
+const { startHub, mrFor, issue } = require('./helpers.js');
 const Layout = require('../shared/layout.ts');
 const { waitingOn } = require('../shared/waiting.ts');
 
@@ -21,6 +21,24 @@ test('others: your open MRs, under each reviewer who has not approved', () => {
 
 test('others: an MR assigned to you counts as yours; drafts, finished MRs and other people\'s do not', () => {
   const cards = [card('a', mr(1, { author: 'carol', assignees: ['me'], awaiting: ['bob'] }), mr(2, { draft: true, awaiting: ['bob'] }), mr(3, { state: 'merged', awaiting: ['bob'] }), theirs(4, { awaiting: ['bob'] }))];
+  assert.deepEqual(short(run('others', cards)), ['bob: demo/api!1 review']);
+});
+
+test('others: an MR for a work item assigned to you is yours, whoever opened it', () => {
+  const item = { ref: 'demo/api#12', assigned: true };
+  const bots = (iid, over) => mr(iid, { author: 'robot', assignees: ['carol'], awaiting: ['bob'], homeRefs: ['demo/api#12'], ...over });
+  const on = (issues, ...mrs) => [{ id: 'a', issues, mrs }];
+  assert.deepEqual(short(run('others', on([item], bots(1)))), ['bob: demo/api!1 review']);
+  assert.deepEqual(short(run('others', on([item], bots(2, { ref: 'demo/tests!2', homeRefs: ['demo/tests#12'] })))), ['bob: demo/tests!2 review'], 'tests in another project use the same number');
+  assert.deepEqual(run('others', on([item], bots(3, { homeRefs: [] }))), [], 'a release MR that only mentions it');
+  assert.deepEqual(run('others', on([item], bots(4, { homeRefs: ['demo/api#99'] }))), [], 'an MR for other work');
+  assert.deepEqual(run('others', on([{ ...item, assigned: false }], bots(5))), [], "someone else's work item");
+  assert.deepEqual(short(run('me', on([item], bots(6, { threads: [thread('bob', 'bob', day(8))] })))), ['bob: demo/api!6 1t']);
+});
+
+test('others: an MR on two cards is yours when either work item is', () => {
+  const one = mr(1, { author: 'robot', awaiting: ['bob'], homeRefs: ['demo/api#12', 'demo/api#13'] });
+  const cards = [{ id: 'a', issues: [{ ref: 'demo/api#12', assigned: false }], mrs: [one] }, { id: 'b', issues: [{ ref: 'demo/api#13', assigned: true }], mrs: [one] }];
   assert.deepEqual(short(run('others', cards)), ['bob: demo/api!1 review']);
 });
 
@@ -84,6 +102,15 @@ test('the server says who has not approved, and who spoke last in each open thre
   const got = board.cards.flatMap((c) => c.mrs).find((x) => x.iid === 1);
   assert.deepEqual(got.awaiting, ['bob'], 'dan approved, eve said it can merge, and you and bots are not waited on');
   assert.deepEqual(got.threads, [{ noteId: 3, by: 'bob', lastBy: 'ann', at: day(3), excerpt: 'words 3' }]);
+});
+
+test('the server says which work items are assigned to you', async (t) => {
+  const yours = { ...issue(1, 'Yours', 'zed'), assignees: [{ username: 'bob' }, { username: 'ann' }] };
+  const h = await startHub(t, { tokens: { tok: { id: 1, username: 'ann', issues: [yours, issue(2, 'Not yours', 'ann')] } }, config: { mode: 'public' } });
+  const m = h.machine('a');
+  await m.post('/api/hub/login', { token: 'tok' });
+  const issues = (await m.get('/api/board')).data.cards.flatMap((c) => c.issues);
+  assert.deepEqual(Object.fromEntries(issues.map((i) => [i.iid, i.assigned])), { 1: true, 2: false });
 });
 
 test('a saved section keeps its settings, with defaults for the rest', () => {

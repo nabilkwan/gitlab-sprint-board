@@ -2,7 +2,7 @@
 // selected part's settings on the right. A board can have several pages; one is edited at a time, and switching
 // keeps every page's changes. Nothing is saved until Save.
 import { useEffect, useRef, useState } from 'react';
-import { Puck, type Data } from '@puckeditor/core';
+import { Puck, useGetPuck, type Data } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
 import * as L from '../../../shared/layout.ts';
 import { S, ask, emit, goToPage, saveLayout, stopEditing, toast } from '../store.ts';
@@ -24,6 +24,15 @@ function withPage(site: L.Layout, pageId: string, data: Data): L.Layout {
   out.page.root.props = clone(page.root.props);
   return out;
 }
+const hasOwnBoard = (d: Data) => { let yes = false; L.walk(d.content as unknown as L.Node[], (n) => { if (n.type === 'Board') yes = true; }); return yes; };
+
+// Puts the board itself into the page in the editor, once it has moved here. Not an undo step of its own: undo
+// goes back to before the part was added.
+function BoardMover({ data }: { data: Data | null }) {
+  const getPuck = useGetPuck();
+  useEffect(() => { if (data) getPuck().dispatch({ type: 'setData', data, recordHistory: false }); }, [data]);
+  return null;
+}
 const pageData = (site: L.Layout, id: string): Data => clone((L.allPages(site).find((p) => p.id === id) || L.allPages(site)[0]).page) as unknown as Data;
 
 export function Editor() {
@@ -38,8 +47,16 @@ export function Editor() {
   const [version, setVersion] = useState(0);
   const [pagesOpen, setPagesOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The board as it last was, so it can move to another page with its columns and rules.
+  const lastBoard = useRef<L.Node | null>(L.boardNode(first.site));
+  const tidy = (next: L.Layout) => {
+    const out = L.sanitize(L.settleBoard(next, lastBoard.current));
+    lastBoard.current = L.boardNode(out) || lastBoard.current;
+    return out;
+  };
   // What would be saved: every page after the server's own checks.
-  const checked = (d: Data = latest.current, id = pageId) => L.sanitize(withPage(site.current, id, d));
+  const checked = (d: Data = latest.current, id = pageId) => tidy(withPage(site.current, id, d));
+  const [moved, setMoved] = useState<Data | null>(null);
   const dirty = () => !same(checked(), S.layout);
   useGroupPick();
 
@@ -64,7 +81,7 @@ export function Editor() {
   // The panel worked on the site with this page's latest parts, so its result replaces them.
   function changePages(next: L.Layout) {
     const before = JSON.stringify(latest.current.content);
-    site.current = L.sanitize(next);
+    site.current = tidy(next);
     const here = L.allPages(site.current).find((p) => p.id === pageId);
     if (here) {
       setData(pageData(site.current, pageId));
@@ -119,11 +136,15 @@ export function Editor() {
         headerTitle="Edit board"
         onChange={(d) => {
           setData(d);
-          publish(checked(d), pageId);
+          const next = checked(d);
+          publish(next, pageId);
+          const here = pageData(next, pageId);
+          setMoved(hasOwnBoard(here) && !hasOwnBoard(d) ? here : null);
         }}
         onPublish={(d) => save(d)}
         renderHeaderActions={() => (
           <>
+            <BoardMover data={moved} />
             <span className="ed-hint">Ctrl+click picks a whole group</span>
             <label className="ed-page-pick">
               <span className="sr-only">Page</span>

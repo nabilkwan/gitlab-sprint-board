@@ -372,6 +372,11 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
       columns: { kind: 'slot', allow: ['Column'] },
     },
   },
+  // The same board on another page: it has no columns or rules of its own.
+  BoardView: {
+    name: 'Board', about: 'Your columns of work items and MRs. Any page can show it, and it is the same board everywhere.', kind: 'board', max: 1,
+    props: { tabs: { kind: 'bool', fallback: true } },
+  },
   Column: {
     name: 'Column', about: 'Shows the cards that fit it. Drag it to reorder.', kind: 'board',
     props: { title: { kind: 'text', max: 40, fallback: 'New column' }, color: { kind: 'color', fallback: CUSTOM_COLOR }, statuses: { kind: 'statuses' }, when: { kind: 'conditions' } },
@@ -520,7 +525,8 @@ export function sanitize(input: unknown): Layout {
   function contentOf(p: Obj & { content: unknown[] }): Node[] {
     count = {};
     total = 0;
-    return p.content.slice(0, 80).map((n) => node(n, 0)).filter((n): n is Node => !!n);
+    const out = p.content.slice(0, 80).map((n) => node(n, 0)).filter((n): n is Node => !!n);
+    return count.BoardView && has(out, 'Board') ? without(out, 'BoardView') : out;
   }
 
   const siteLook = look(isObj(pageIn.root) ? pageIn.root.props : null);
@@ -594,6 +600,33 @@ const find = (layout: Layout, type: string): Node | null => {
   return hit;
 };
 
+const has = (nodes: Node[], type: string): boolean => { let yes = false; walk(nodes, (n) => { if (n.type === type) yes = true; }); return yes; };
+// The parts with every one of a type, at any depth, replaced (or left out, for null).
+function swap(nodes: Node[], type: string, by: (n: Node) => Node | null): Node[] {
+  return nodes.map((n) => (n.type === type ? by(n) : n)).filter((n): n is Node => !!n).map((n) => {
+    const slots = Object.entries(COMPONENTS[n.type]?.props || {}).filter(([, p]) => p.kind === 'slot').map(([key]) => [key, swap((n.props[key] as Node[]) || [], type, by)]);
+    return slots.length ? { ...n, props: { ...n.props, ...Object.fromEntries(slots) } } : n;
+  });
+}
+const without = (nodes: Node[], type: string) => swap(nodes, type, () => null);
+export const showsBoard = (page: Page): boolean => has(page.content, 'Board') || has(page.content, 'BoardView');
+export const boardNode = (layout: Layout): Node | null => find(layout, 'Board');
+
+// The board was taken off its page, or there was none: the first page that shows it gets it, with the columns and
+// rules it last had. A site where no page shows it stays without one.
+export function settleBoard(layout: Layout, last: Node | null): Layout {
+  if (find(layout, 'Board') || !find(layout, 'BoardView')) return layout;
+  let done = false;
+  const settle = (nodes: Node[]) => swap(nodes, 'BoardView', (n) => {
+    if (done) return n;
+    done = true;
+    const { props } = clone(last || board());
+    return { type: 'Board', props: { ...props, id: n.props.id, style: n.props.style } };
+  });
+  const content = settle(layout.page.content);
+  return { ...layout, page: { ...layout.page, content }, pages: layout.pages.map((p) => ({ ...p, page: { ...p.page, content: settle(p.page.content) } })) };
+}
+
 // A new page: a copy of the home page's top bar (so the menu and My board stay in reach) and a heading.
 export function newPage(layout: Layout, name: string): SitePage {
   const taken = new Set<string>();
@@ -615,6 +648,13 @@ export function newPage(layout: Layout, name: string): SitePage {
   return sanitize({ ...layout, pages: [...(layout.pages || []), fresh] }).pages.at(-1) as SitePage;
 }
 
+// Renaming a page renames the heading it started with, unless that says something else by now.
+export function renameHeading(p: SitePage, from: string, to: string): SitePage {
+  let done = false;
+  const content = swap(p.page.content, 'Heading', (n) => { if (done || n.props.text !== from) return n; done = true; return { ...n, props: { ...n.props, text: to } }; });
+  return { ...p, page: { ...p.page, content } };
+}
+
 // Adds a page. The first time, a page menu goes under the home page's top bar too, so the new page can be reached.
 export function addPage(layout: Layout, name: string): { layout: Layout; page: SitePage } {
   const next = clone(layout);
@@ -629,18 +669,14 @@ export function addPage(layout: Layout, name: string): { layout: Layout; page: S
   const out = sanitize(next);
   return { layout: out, page: out.pages.at(-1) as SitePage };
 }
-// A template's parts made ready for one page: the site's one board stays where it is (and keeps its settings when
-// it is on this page), and no id clashes with another page. Column ids are kept: built-in ones decide where cards go.
+// A template's parts made ready for one page: the site's one board keeps its settings and its page, so a template for
+// another page shows that same board; and no id clashes with another page. Column ids are kept: built-in ones decide where cards go.
 export function fitTemplate(layout: Layout, pageId: string, content: Node[]): Node[] {
   const out = clone(content);
   let board: Node | null = null;
   let boardHere = false;
   for (const p of allPages(layout)) walk(p.page.content, (n) => { if (!board && n.type === 'Board') { board = n; boardHere = p.id === pageId; } });
-  const strip = (list: Node[]): Node[] => list.filter((n) => n.type !== 'Board').map((n) => {
-    for (const [key, sp] of Object.entries(COMPONENTS[n.type]?.props || {})) if (sp.kind === 'slot') n.props[key] = strip((n.props[key] as Node[]) || []);
-    return n;
-  });
-  const fitted = board && !boardHere ? strip(out) : out;
+  const fitted = board && !boardHere ? swap(out, 'Board', (n) => ({ type: 'BoardView', props: { id: n.props.id, style: n.props.style, tabs: n.props.tabs } })) : out;
   if (board && boardHere) walk(fitted, (n) => { if (n.type === 'Board') Object.assign(n.props, { ...clone((board as Node).props), style: n.props.style }); });
   const taken = new Set<string>();
   for (const p of allPages(layout)) if (p.id !== pageId) walk(p.page.content, (n) => taken.add(n.props.id));

@@ -65,14 +65,13 @@ function LanesBox({ children, ref, ...rest }: { children?: ReactNode; ref?: Ref<
 
 type BoardProps = { id: string; tabs: boolean; style?: L.Style; columns: any; puck?: PuckBits };
 
-export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProps) {
+export function BoardPart({ id, tabs, style, columns: Columns, puck, type = 'Board' }: BoardProps & { type?: string }) {
   useStore();
   const { byCol, ids } = boardView();
   const meta = columnMeta();
   const lanesRef = useRef<HTMLDivElement>(null);
   const flip = useRef<Map<string, number> | null>(null);
   const swipe = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const firstBoard = (() => { let hit = ''; L.walkSite(layoutNow(), (n) => { if (!hit && n.type === 'Board') hit = n.props.id; }); return hit; })();
   const saved = byCol.tray?.length && !S.editing ? [...ids, 'tray'] : ids;
   if (!saved.includes(S.laneTab || '')) S.laneTab = saved[0] || null;
 
@@ -119,11 +118,8 @@ export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProp
   // It reads only refs and S, so the first one serves every draw, and the columns aren't rebuilt for a new one.
   const onScroll = useRef(followSwipe).current;
 
-  if (firstBoard && firstBoard !== id) {
-    return <Part type="Board" id={id} style={style} puck={puck} className="blk"><div className="blk-empty">A page shows one board. Remove this one; the first board stays.</div></Part>;
-  }
   return (
-    <Part type="Board" id={id} style={style} puck={puck} className="blk blk-board" label="Board">
+    <Part type={type} id={id} style={style} puck={puck} className="blk blk-board" label="Board">
       <div className="blk-body">
         <div className="board" aria-live="polite">
           {S.loadError && !S.board && <div className="empty-board">{S.loadError}</div>}
@@ -142,6 +138,20 @@ export function BoardPart({ id, tabs, style, columns: Columns, puck }: BoardProp
       </div>
     </Part>
   );
+}
+
+// The board's columns, drawn on a page that isn't the board's own. They are changed where the board is.
+function SameColumns({ as: _as, minEmptyHeight: _min, ...rest }: { as?: unknown; minEmptyHeight?: number; ref?: Ref<HTMLDivElement>; className?: string; style?: CSSProperties; onScroll?: () => void }) {
+  return <LanesBox {...rest}>{L.columnsOf(layoutNow()).map((c) => <ColumnPart key={c.id} id={c.id} title={c.title} color={c.color} />)}</LanesBox>;
+}
+export function BoardViewPart(p: Omit<BoardProps, 'columns'>) {
+  useStore();
+  const layout = layoutNow();
+  const here = L.allPages(layout).find((x) => x.id === S.editPageId);
+  let mine = '';
+  if (S.editing && here) L.walk(here.page.content, (n) => { if (n.type === 'Board' || n.type === 'BoardView') mine ||= n.props.id; });
+  if (mine && mine !== p.id) return <Part type="BoardView" id={p.id} style={p.style} puck={p.puck} className="blk"><div className="blk-empty">This page already shows the board. Remove this one.</div></Part>;
+  return <BoardPart {...p} type="BoardView" columns={SameColumns} />;
 }
 
 const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)';

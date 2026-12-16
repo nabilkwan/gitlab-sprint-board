@@ -204,9 +204,7 @@ export function sectionCards({ when, sort, follow, group, exceptPick }: { when: 
 }
 // Clicking a counter or a chart's bar: on a page with the board, show only its cards there (click again for all); elsewhere, list them.
 export function pickCards(pick: CardPick) {
-  let board = false;
-  L.walk(currentPage().page.content, (n) => { if (n.type === 'Board') board = true; });
-  if (!board) return set({ cardsDialog: pick, dialog: 'cards', topOpen: false });
+  if (!L.showsBoard(currentPage().page)) return set({ cardsDialog: pick, dialog: 'cards', topOpen: false });
   set({ pick: S.pick?.id === pick.id ? null : pick, focus: null });
 }
 // The columns a card can be in, in board order. "Not in a column" only counts while a card is in it.

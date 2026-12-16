@@ -20,7 +20,7 @@ function usePage() {
 export function TemplatesField() {
   const edit = usePage();
   const use = async (key: string) => {
-    if (!(await sure(`Start from "${L.TEMPLATES[key].name}"?`, 'This page is replaced with this one. The board keeps its columns, tracking and rules, and stays on its own page if it is on another one. Nothing is saved until you press Save.', 'Use it'))) return;
+    if (!(await sure(`Start from "${L.TEMPLATES[key].name}"?`, 'This page is replaced with this one. The board keeps its columns, tracking and rules. If it is on another page, this page shows the same board. Nothing is saved until you press Save.', 'Use it'))) return;
     edit((data) => { data.content = L.fitTemplate(layoutNow(), S.editPageId, L.defaultLayout(key).page.content); });
   };
   return (

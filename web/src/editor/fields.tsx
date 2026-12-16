@@ -264,6 +264,13 @@ export function ProjectsField({ value = [], onChange }: FieldProps<L.ProjectBran
   );
 }
 
+// On a page that shows the board without being its own page: where to change it.
+export function BoardPlaceField() {
+  const layout = layoutNow();
+  const home = L.allPages(layout).find((p) => { let yes = false; L.walk(p.page.content, (n) => { if (n.type === 'Board') yes = true; }); return yes; });
+  return <div className="ed-row"><Label>Same board</Label><div className="ed-sub">This is the board from the page "{home?.name || 'Home'}". Change its columns, rules and what it tracks there, and it changes here too. If you remove it there, it moves to this page with everything it has.</div></div>;
+}
+
 // One of the board's pages, by id (the address can change when a page is renamed).
 export function PageRefField({ value, onChange }: FieldProps<string>) {
   const pages = L.allPages(layoutNow());

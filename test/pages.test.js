@@ -106,9 +106,9 @@ test('a new page gets a fresh id and address, and a copy of the home top bar so 
 test('a template used on one page never clashes with the others', () => {
   const site = L.sanitize({ page: page(P('Heading', 'Header-t1'), P('Board', 'b', { columns: [P('Column', 'review', { title: 'Mine', statuses: ['review'] })] })), pages: [{ id: 'two', name: 'Two', page: page() }] });
   const taken = new Set(); L.walkSite(site, (n) => taken.add(n.props.id));
-  // On another page: no second board, and no id already used elsewhere.
+  // On another page: the same board again, and no id already used elsewhere.
   const other = L.fitTemplate(site, 'two', L.defaultLayout('classic').page.content);
-  assert.ok(!types({ content: other }).includes('Board'), 'the board stays where it is');
+  assert.ok(!types({ content: other }).includes('Board') && types({ content: other }).includes('BoardView'), 'the board stays where it is, and this page shows it too');
   L.walk(other, (n) => assert.ok(!taken.has(n.props.id), `id ${n.props.id} clashes`));
   // On the board's own page: the board keeps its columns and settings.
   const own = L.fitTemplate(site, 'home', L.defaultLayout('sidebar').page.content);
@@ -137,4 +137,45 @@ test('adding the first page also adds a page menu, so the new page can be reache
   assert.equal(menus(again.page.page), 1);
   // Saved, it passes the checks unchanged.
   assert.deepEqual(L.sanitize(again.layout).pages.map((p) => types(p.page)), again.layout.pages.map((p) => types(p.page)));
+});
+
+test('the heading a new page starts with follows its name until you write your own', () => {
+  const { page: added } = L.addPage(L.defaultLayout(), 'New page');
+  const headings = (p) => { const out = []; L.walk(p.page.content, (n) => { if (n.type === 'Heading') out.push(n.props.text); }); return out; };
+  assert.deepEqual(headings(L.renameHeading(added, 'New page', 'My work')), ['My work']);
+  assert.deepEqual(headings(added), ['New page'], 'the page given is left alone');
+  const own = L.renameHeading(added, 'New page', 'Hello');
+  assert.deepEqual(headings(L.renameHeading(own, 'New page', 'My work')), ['Hello']);
+});
+
+const mine = () => P('Board', 'b', { tabs: false, style: { height: 'screen' }, rules: [{ field: 'label', op: 'is', value: 'Bug', action: 'hide' }], columns: [P('Column', 'review', { title: 'Mine', statuses: ['review'] })] });
+const other = (id, ...content) => ({ id, name: id, page: page(...content) });
+const titles = (site) => L.columnsOf(site).map((c) => c.title);
+
+test('any page can show the board too; it stays one board, at most once on a page', () => {
+  const site = L.sanitize({ page: page(mine()), pages: [other('two', P('BoardView', 'v1'), P('BoardView', 'v2')), other('three', P('BoardView', 'v3'))] });
+  assert.deepEqual(site.pages.map((p) => types(p.page).filter((t) => t === 'BoardView').length), [1, 1]);
+  assert.deepEqual(titles(site), ['Mine']);
+  const both = L.sanitize({ page: page(P('BoardView', 'v'), P('Group', 'g', { items: [mine(), P('BoardView', 'w')] })) });
+  assert.deepEqual(types(both.page).filter((t) => t.startsWith('Board')), ['Board'], 'never beside the board itself');
+});
+
+test('taking the board off its page moves it, with its columns and rules, to a page that shows it', () => {
+  const before = L.sanitize({ page: page(mine()), pages: [other('two', P('Group', 'g', { items: [P('BoardView', 'v', { style: { height: 'short' } })] }))] });
+  const after = JSON.parse(JSON.stringify(before));
+  after.page.content = after.page.content.filter((n) => n.type !== 'Board');
+  const site = L.sanitize(L.settleBoard(after, L.boardNode(before)));
+  assert.ok(types(site.pages[0].page).includes('Board') && !types(site.pages[0].page).includes('BoardView'));
+  assert.deepEqual([titles(site), L.boardOf(site).rules.length, L.boardOf(site).tabs], [['Mine'], 1, false]);
+  let moved; L.walkSite(site, (n) => { if (n.type === 'Board') moved = n; });
+  assert.deepEqual(moved.props.style, { height: 'short' }, 'it keeps the size it had on that page');
+});
+
+test('the board added to a site without one starts with the usual columns; otherwise nothing changes', () => {
+  const bare = L.sanitize({ page: page(), pages: [other('two', P('BoardView', 'v'))] });
+  assert.equal(L.columnsOf(L.sanitize(L.settleBoard(bare, null))).length, 5);
+  const site = L.sanitize({ page: page(mine()), pages: [other('two', P('BoardView', 'v'))] });
+  assert.equal(L.settleBoard(site, null), site);
+  const none = L.sanitize({ page: page() });
+  assert.equal(L.settleBoard(none, L.boardNode(site)), none, 'removed on purpose');
 });

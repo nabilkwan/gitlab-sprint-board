@@ -3,7 +3,7 @@
 import { memo, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import type { Config, Field } from '@puckeditor/core';
 import * as L from '../../../shared/layout.ts';
-import { BoardPart, ColumnPart, UrgentPart } from '../board/Board.tsx';
+import { BoardPart, BoardViewPart, ColumnPart, UrgentPart } from '../board/Board.tsx';
 import * as Top from '../parts/TopParts.tsx';
 import * as Sec from '../parts/Sections.tsx';
 import * as B from '../parts/Blocks.tsx';
@@ -23,7 +23,7 @@ const RENDER: Record<string, ComponentType<any>> = {
   NotificationsButton: Top.NotificationsButtonPart, MentionsButton: Top.MentionsButtonPart, BacklogButton: Top.BacklogButtonPart,
   ReviewListButton: Top.ReviewListButtonPart, TrackButton: Top.TrackButtonPart, MenuButton: Top.MenuButtonPart, SyncButton: Top.SyncButtonPart,
   Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
-  Board: BoardPart, Column: ColumnPart, Urgent: UrgentPart,
+  Board: BoardPart, BoardView: BoardViewPart, Column: ColumnPart, Urgent: UrgentPart,
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
   Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Chart: ChartPart, DueTimeline: DueTimelinePart, WaitingOn: WaitingOnPart, Pinned: PinnedPart, ProjectPipelines: ProjectPipelinesPart, Activity: ActivityPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
   Heading: Sec.HeadingPart, Text: Sec.TextPart, Spacer: Sec.SpacerPart,
@@ -111,6 +111,7 @@ const STARTERS: Record<string, Record<string, unknown>> = {
   Urgent: { title: 'Urgent', color: L.DEFAULT_COLORS.urgent },
   Header: { items: [{ type: 'Brand', props: { name: 'Sprint Board', logo: true, style: {} } }] },
   Group: { direction: 'row' },
+  BoardView: { style: { height: 'screen' } },
   Heading: { size: 'large' },
   Box: { title: 'Box', items: [{ type: 'Text', props: { text: 'Put anything in here.', title: '', style: {} } }] },
   Callout: { title: 'Heads up', text: 'Something worth knowing.' },
@@ -168,7 +169,11 @@ const lookFields: Record<string, Field> = Object.fromEntries([
 ]);
 
 export const config: Config = {
-  categories: Object.fromEntries((Object.keys(CATEGORIES) as L.Kind[]).map((k) => [k, { title: CATEGORIES[k], components: Object.keys(L.COMPONENTS).filter((t) => L.COMPONENTS[t].kind === k) }])),
+  // "Board" in the list is the BoardView part, which becomes the board itself on a site without one (Editor.tsx).
+  categories: {
+    ...Object.fromEntries((Object.keys(CATEGORIES) as L.Kind[]).map((k) => [k, { title: CATEGORIES[k], components: Object.keys(L.COMPONENTS).filter((t) => L.COMPONENTS[t].kind === k && t !== 'Board') }])),
+    other: { visible: false },
+  },
   root: {
     fields: { template: custom('Start from', TemplatesField), design: custom('Design', DesignsField), ...lookFields } as any,
     defaultProps: L.defaultLayout().page.root.props as any,
@@ -177,6 +182,7 @@ export const config: Config = {
   components: Object.fromEntries(Object.entries(L.COMPONENTS).map(([type, spec]) => {
     const fields: Record<string, Field> = {};
     for (const [key, p] of Object.entries(spec.props)) { const f = fieldFor(type, key, p); if (f) fields[key] = f; }
+    if (type === 'BoardView') fields.about = custom('About', F.BoardPlaceField);
     if (type === 'Board') fields.columnSet = custom('Column sets', ColumnSetsField);
     // A column takes its look from the board; the rest each have their own design.
     if (type !== 'Column') fields.style = custom('Design', F.StyleField);
@@ -193,6 +199,7 @@ export const config: Config = {
       defaultProps,
       // The label prefix only matters when a chart groups by label.
       ...(type === 'Chart' ? { resolveFields: (data: any) => { const { prefix, ...rest } = fields; return data.props.groupBy === 'label' ? fields : rest; } } : {}),
+      ...(type === 'Board' || type === 'BoardView' ? { permissions: { duplicate: false } } : {}),
       // Every page keeps a way back into the editor.
       ...(type === 'MenuButton' ? { permissions: { delete: false, duplicate: false } } : {}),
       render: ({ puck, editMode: _e, columnSet: _c, ...props }: any) => <PartBoundary type={type} p={{ ...props, puck }} draw={() => <Comp {...(puck?.isEditing ? props : steadySlots(props, slots))} puck={puck} />} />,

@@ -468,3 +468,25 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
 .pipe-why { grid-column: 2 / -1; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .pipe.bad .pipe-why { color: var(--text); }
 .ed-cond.ed-project input[type=text] { flex: 1 0 100%; }
+
+/* Activity: what happened, by day. */
+.act { padding: 8px 8px 10px; }
+.act-kinds { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 4px 6px; }
+.act-kind { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.act-kind:hover { color: var(--text); background: var(--surface-2); }
+.act-kind.active { color: var(--text); background: var(--surface-3); border-color: var(--line-2); }
+.act-day { margin: 8px 10px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.act ul { list-style: none; margin: 0; padding: 0; }
+.act-item { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 1px 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.act-item:hover, .act-item:focus-visible { background: var(--surface-2); }
+.act-item.unread { background: rgba(124, 140, 255, .07); }
+.act-line { min-width: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.act-line b { color: var(--text); font-weight: 600; }
+.act-item time { align-self: start; padding-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.act-times { margin-left: 3px; color: var(--muted); }
+.act-title, .act-said { grid-column: 2 / -1; min-width: 0; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-said { color: var(--text-2); }
+.act-dot { display: grid; place-items: center; width: 20px; height: 20px; }
+.act-dot svg { width: 14px; height: 14px; }
+.act-dot i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.act-more { margin-left: 10px; }

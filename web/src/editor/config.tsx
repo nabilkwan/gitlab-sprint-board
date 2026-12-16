@@ -11,6 +11,7 @@ import { ChartPart } from '../parts/Chart.tsx';
 import { DueTimelinePart } from '../parts/DueTimeline.tsx';
 import { WaitingOnPart } from '../parts/WaitingOn.tsx';
 import { PinnedPart } from '../parts/Pinned.tsx';
+import { ActivityPart } from '../parts/Activity.tsx';
 import { ProjectPipelinesPart } from '../parts/ProjectPipelines.tsx';
 import { PartBoundary } from '../parts/Boundary.tsx';
 import { useFillScreen } from '../parts/FillScreen.ts';
@@ -24,7 +25,7 @@ const RENDER: Record<string, ComponentType<any>> = {
   Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
   Board: BoardPart, Column: ColumnPart, Urgent: UrgentPart,
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
-  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Chart: ChartPart, DueTimeline: DueTimelinePart, WaitingOn: WaitingOnPart, Pinned: PinnedPart, ProjectPipelines: ProjectPipelinesPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
+  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Chart: ChartPart, DueTimeline: DueTimelinePart, WaitingOn: WaitingOnPart, Pinned: PinnedPart, ProjectPipelines: ProjectPipelinesPart, Activity: ActivityPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
   Heading: Sec.HeadingPart, Text: Sec.TextPart, Spacer: Sec.SpacerPart,
   Split: B.SplitPart, Box: B.BoxPart, Columns: B.ColumnsPart, Tabs: B.TabsPart, Fold: B.FoldPart, Image: B.ImagePart, Icon: B.IconPart, LinkButton: B.LinkButtonPart,
   Badge: B.BadgePart, Callout: B.CalloutPart, Quote: B.QuotePart, Code: B.CodePart, List: B.ListPart, Table: B.TablePart, Markdown: B.MarkdownPart, Progress: B.ProgressPart,
@@ -37,7 +38,7 @@ const LABELS: Record<string, string> = {
   title: 'Title', color: 'Color', unreadOnly: 'Unread only', pendingOnly: 'To do only', days: 'Days ahead', text: 'Text', sub: 'Subtitle', size: 'Size', line: 'Dividing line',
   count: 'How many', widths: 'Widths', c1: 'Area 1', c2: 'Area 2', c3: 'Area 3', c4: 'Area 4', tab1: 'Tab 1 name', tab2: 'Tab 2 name', tab3: 'Tab 3 name', tab4: 'Tab 4 name',
   open: 'Open at first', alt: 'Description (for screen readers)', caption: 'Caption', fit: 'Fit', icon: 'Icon', action: 'When clicked', url: 'Web link (https://…)',
-  icons: 'Show icons', sort: 'Order', fields: 'What the table shows', limit: 'How many before "Show all"', empty: 'When nothing matches', follow: 'Follow the search and filters', what: 'What to count', groupBy: 'One bar or slice for each', prefix: 'Label starts with', range: 'How far ahead', mode: 'Who is waiting', warnAt: 'Amber at (0 = never)', alertAt: 'Red at (0 = never)', phoneTop: 'On phones, show at the top while it has cards', at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones and small tablets, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
+  icons: 'Show icons', sort: 'Order', fields: 'What the table shows', kinds: 'What to show', bots: 'Include bots', limit: 'How many before "Show all"', empty: 'When nothing matches', follow: 'Follow the search and filters', what: 'What to count', groupBy: 'One bar or slice for each', prefix: 'Label starts with', range: 'How far ahead', mode: 'Who is waiting', warnAt: 'Amber at (0 = never)', alertAt: 'Red at (0 = never)', phoneTop: 'On phones, show at the top while it has cards', at: 'Left side width (%)', scroll: 'Scrolling', phoneFirst: 'On phones and small tablets, first', left: 'Left side', right: 'Right side', look: 'Look', tone: 'Tone', by: 'Who said it', listStyle: 'Kind', header: 'First row is the header', value: 'Done so far', max: 'Goal',
 };
 const PAGE_MENU_LOOKS: Record<string, string> = { sidebar: 'Sidebar (stacked)', tabs: 'Tabs (side by side)' };
 const GROUP_NAMES: Record<string, string> = { column: 'Column', project: 'Project', severity: 'Severity', milestone: 'Milestone', label: 'Label starting with…' };

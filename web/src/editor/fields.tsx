@@ -106,7 +106,7 @@ function Conditions({ value, onChange, fields, none }: { value: L.Condition[]; o
   );
 }
 
-const PICK_NAMES: Record<string, string> = { ref: 'Ref', mrs: 'MRs', updated: 'Last updated' };
+const PICK_NAMES: Record<string, string> = { ref: 'Ref', mrs: 'MRs', updated: 'Last updated', moves: 'Column changes', finished: 'Finished work', changes: 'Other changes' };
 // Tick the ones to show; they keep the order of the list.
 export const PicksField = (values: readonly string[]) => function Picks({ value = [], onChange, field }: FieldProps<string[]>) {
   const toggle = (v: string, on: boolean) => { const next = values.filter((x) => (x === v ? on : value.includes(x))); if (next.length) onChange(next); };

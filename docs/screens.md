@@ -156,6 +156,16 @@ there twice, for two branches.
 | ![Pipelines by project, normal](screens/pipelines-normal.png) | ![Pipelines by project, a lot](screens/pipelines-lots.png) |
 | ![Pipelines by project on a phone, normal](screens/pipelines-phone-normal.png) | ![Pipelines by project on a phone, a lot](screens/pipelines-phone-lots.png) |
 
+## Activity
+
+What happened in the last 30 days, by day: comments, reviews, failed pipelines and other GitLab changes, cards that
+changed column, and finished work. The buttons show one kind at a time, and the rest loads 50 lines at a time.
+
+| Normal | A lot |
+|---|---|
+| ![Activity, normal](screens/activity-normal.png) | ![Activity, a lot](screens/activity-lots.png) |
+| ![Activity on a phone, normal](screens/activity-phone-normal.png) | ![Activity on a phone, a lot](screens/activity-phone-lots.png) |
+
 ## GitLab isn't answering
 
 While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and

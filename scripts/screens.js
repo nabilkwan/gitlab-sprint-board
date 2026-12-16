@@ -240,6 +240,24 @@ function projectPipelines(level) {
   }) };
 }
 
+// The activity feed beside the board.
+function activityLayout() {
+  const layout = L.defaultLayout('classic');
+  const { items } = layout.page.content[2].props;
+  items.unshift({ type: 'Activity', props: { id: 'Activity-1', style: { height: 'large' } } });
+  return L.sanitize(layout);
+}
+// Every card came in two weeks ago or later, and moved along to the column it is in now.
+function historyOf(cards) {
+  const order = ['notStarted', 'inProgress', 'created', 'review', 'approved'];
+  const out = {};
+  cards.filter((c) => !c.backlog).forEach((c, i) => {
+    const path = order.slice(0, order.indexOf(c.auto) + 1);
+    out[c.id] = (path.length ? path : ['notStarted']).map((column, k, all) => [column, ago(k ? (all.length - k) * 1.3 + (i % 5) * 0.4 : 14 - (i % 4))]);
+  });
+  return { v: 1, timeZone: 'UTC', days: [], cards: out };
+}
+
 const SHOTS = [
   { name: 'board', title: 'Board with sidebar', template: 'sidebar', size: DESKTOP },
   { name: 'dashboard', title: 'Review dashboard', template: 'review', size: DESKTOP },
@@ -263,6 +281,8 @@ const SHOTS = [
   { name: 'pinned-phone', title: 'Pinned cards on a phone', layout: pinnedLayout, size: PHONE, phone: true },
   { name: 'pipelines', title: 'Pipelines by project', layout: projectPipelinesLayout, size: DESKTOP },
   { name: 'pipelines-phone', title: 'Pipelines by project, on a phone', layout: projectPipelinesLayout, size: PHONE, phone: true },
+  { name: 'activity', title: 'Activity', layout: activityLayout, size: DESKTOP },
+  { name: 'activity-phone', title: 'Activity on a phone', layout: activityLayout, size: PHONE, phone: true },
   { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
   { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];
@@ -301,6 +321,7 @@ async function main() {
         await page.route(/\/api\/notifications(\?.*)?$/, (r) => r.fulfill(json(data.notifications)));
         await page.route(/\/api\/mentions(\?.*)?$/, (r) => r.fulfill(json(data.mentions)));
         await page.route(/\/api\/project-pipelines(\?.*)?$/, (r) => r.fulfill(json(projectPipelines(level))));
+        await page.route(/\/api\/history$/, (r) => r.fulfill(json(historyOf(data.board.cards))));
         await page.goto(h.origin);
         await page.waitForSelector('.part-Board .column');
         await page.waitForTimeout(500);

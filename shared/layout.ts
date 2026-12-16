@@ -281,6 +281,7 @@ export const LIST_LOOKS = ['rows', 'cards', 'table'] as const;
 export const CARD_SORTS = ['board', 'due', 'updated', 'severity'] as const;
 export const COUNT_KINDS = ['cards', 'mrs', 'issues'] as const;
 export const CHART_LOOKS = ['bar', 'donut'] as const;
+export const ACTIVITY_KINDS = ['comments', 'reviews', 'pipelines', 'changes', 'moves', 'finished'] as const;
 export const CHART_GROUPS = ['column', 'project', 'severity', 'milestone', 'label'] as const;
 export const WAIT_MODES = ['others', 'me'] as const;
 export const TIMELINE_RANGES = ['14', '7', '30'] as const;
@@ -396,6 +397,10 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
   Pinned: {
     name: 'Pinned cards', about: 'Up to five cards you pick, always in view whatever the search and filters.', kind: 'data',
     props: { title: sectionTitle, pins: { kind: 'pins' } },
+  },
+  Activity: {
+    name: 'Activity', about: 'What happened in the last 30 days: GitLab notifications, cards changing column and finished work.', kind: 'data',
+    props: { title: sectionTitle, kinds: { kind: 'picks', values: ACTIVITY_KINDS, fallback: ACTIVITY_KINDS, ifNone: 'comments' }, bots: { kind: 'bool', fallback: false }, when: { kind: 'filter' }, follow: { kind: 'bool', fallback: true } },
   },
   ProjectPipelines: {
     name: 'Pipelines by project', about: 'The latest pipeline on each project\'s branch, and the job that failed it.', kind: 'data',

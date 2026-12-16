@@ -66,6 +66,8 @@ export const S = {
   mentions: { data: null as any, tab: 'pending', bots: false, error: '' },
   // The latest pipeline on each project's branch, for the sections that show them.
   pipelines: { items: null as null | BranchPipeline[], error: '' },
+  // When each card entered each column, for the activity feed.
+  history: null as null | { cards: Record<string, [string, string][]> },
   dragId: null as string | null,
   topOpen: false,
   filtersOpen: false,
@@ -249,6 +251,7 @@ export async function load(force = false, manual = force) {
     }
     // Not from the sections that show them: the editor remakes those on every change, which would ask again each time.
     loadPipelines(manual);
+    loadHistory();
     S.lastSync = Date.now();
     S.failures = 0;
     S.loadError = '';
@@ -299,6 +302,15 @@ export async function loadPipelines(force = false) {
   emit();
 }
 
+// Read when the page, or the page being edited, has an activity feed.
+export async function loadHistory() {
+  let shown = S.editing;
+  L.walkSite(S.layout, (n) => { if (n.type === 'Activity') shown = true; });
+  if (!shown) return;
+  try { S.history = await api('/api/history'); } catch { return; }
+  emit();
+}
+
 // Polls stop while the server is unreachable (the retry above takes over) and while the tab is hidden.
 export function startPolling() {
   setInterval(() => { if (!S.failures && !document.hidden) { load(false, false); loadMentions(false); } }, POLL_MS);
@@ -344,6 +356,7 @@ export async function moveCard(cardId: string, column: string) {
   emit();
   try {
     await api('/api/move', { cardId, column: reset ? null : column, auto: card.auto });
+    loadHistory();
     toast(reset ? `Back to automatic: ${meta[column]?.title}` : `Moved to ${meta[column]?.title}`);
   } catch (e: any) {
     Object.assign(card, prev);
@@ -376,6 +389,7 @@ export async function saveLayout(layout: L.Layout) {
   S.layout = L.sanitize(saved.layout);
   emit();
   loadPipelines();
+  loadHistory();
   // What the board tracks changed, so fetch the cards again.
   if (saved.refetch) load(true, false);
 }
@@ -394,6 +408,7 @@ export async function saveNodeProps(id: string, props: Record<string, unknown>) 
 export function startEditing() {
   S.draft = JSON.parse(JSON.stringify(S.layout));
   set({ editing: true, dialog: null, topOpen: false });
+  loadHistory();
   closeDrawer();
 }
 export function stopEditing() {

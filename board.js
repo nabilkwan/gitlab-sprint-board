@@ -11,6 +11,7 @@ const Layout = require('./shared/layout.ts');
 const History = require('./history');
 const Backoff = require('./shared/backoff.ts');
 const Pipelines = require('./shared/pipelines.ts');
+const Releases = require('./shared/releases.ts');
 
 function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TOKEN': TOKEN }), store, log = console.log, logError = console.error, onUnauthorized = () => {}, checkRedirect = async () => {}, now = Date.now, random = Math.random }) {
   const WEB = gitlabUrl(CONFIG);
@@ -525,6 +526,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       } else {
         mrs.set(mrKey(stub), classifyMR(d.mr, d.discussions, d.approvals));
       }
+      mrs.get(mrKey(stub)).isRelease = Releases.isRelease(stub);
     });
 
     // An MR is a member of a work item when it closes it. If it closes none of the work items on the board
@@ -538,7 +540,8 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       const mentions = [];
       for (const mk of issueMRs.get(ik) || []) {
         const m = mrs.get(mk);
-        if (!m) continue;
+        // A release names many work items ("deploy before the MR for #12"); it lives in the Releases section instead.
+        if (!m || m.isRelease) continue;
         const homesOnBoard = m.homeRefs.filter((r) => knownRefs.has(r));
         const closesThis = homesOnBoard.includes(i.references.full);
         const finishedAt = m.mergedAt || m.closedAt;
@@ -591,6 +594,9 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       const m = mrs.get(mk);
       if (m) cards.push(await makeCard({ issues: [], mrList: [m], standaloneMR: true, split: splitMRs.has(mk) }));
     }
+    const releases = await releaseCards(mrs, since, cards);
+    const inReleases = new Set(releases.map((r) => r.mrs[0].key));
+    for (let i = cards.length - 1; i >= 0; i--) if (cards[i].standaloneMR && inReleases.has(cards[i].mrs[0]?.key)) cards.splice(i, 1);
 
     // Apply manual column moves; a move expires once the automatic status changes.
     let stateDirty = false;
@@ -609,7 +615,60 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       // Page settings: short project names, the drafts folder shown in labels, and the optional "Validate" prompt.
       ui: { shortNames: CONFIG.shortNames || [], draftsDir: CONFIG.draftsDir || '~/mr-drafts', validateCommand: CONFIG.validateCommand || null },
       cards,
+      releases,
     };
+  }
+
+  // Release MRs (each ships many people's MRs) in the projects of your MRs, that list at least one of yours.
+  // They aren't cards in the columns: the Releases section shows them, and your cards link to them.
+  async function releaseCards(mrs, since, cards) {
+    const mine = [...mrs.values()].filter((m) => !m.isRelease);
+    const byRef = new Map(mine.map((m) => [m.ref, m]));
+    const projects = [...new Set(mine.filter((m) => !m.isTest).map((m) => m.projectId))];
+    const lists = await pool(projects, 4, (pid) => glAll(`/projects/${pid}/merge_requests?state=all&updated_after=${enc(since)}&search=Release&in=title&order_by=updated_at`, 1));
+    const found = [];
+    for (const list of lists) {
+      for (const r of Array.isArray(list) ? list : []) {
+        if (!Releases.isRelease(r)) continue;
+        const items = Releases.releaseItems(r.description, WEB);
+        const yours = Releases.mineIn(items, CONFIG.me, new Set(byRef.keys()));
+        if (yours.length) found.push({ stub: r, items, yours });
+      }
+    }
+    const details = await pool(found, 4, ({ stub }) => (stub.state !== 'opened' ? { mr: stub, discussions: [] }
+      : memo(`mr:${mrKey(stub)}`, stub.updated_at, async () => {
+        const [mr, discussions] = await Promise.all([
+          gl(`/projects/${stub.project_id}/merge_requests/${stub.iid}`),
+          glAll(`/projects/${stub.project_id}/merge_requests/${stub.iid}/discussions`, 5),
+        ]);
+        return { mr, discussions, approvals: null };
+      }, (v) => !v.mr.head_pipeline || PIPELINE_DONE.has(v.mr.head_pipeline.status))));
+    const cardOf = new Map(cards.flatMap((c) => c.mrs.map((m) => [m.ref, c])));
+    const out = [];
+    for (let i = 0; i < found.length; i++) {
+      const d = details[i];
+      if (!d || d.__error) continue;
+      const { items, yours } = found[i];
+      const m = classifyMR(d.mr, d.discussions, null);
+      const mentions = Releases.openMentions(d.discussions, CONFIG.me, isBot);
+      const status = Releases.releaseStatus({ state: m.state, mentions, labels: d.mr.labels, mine: yours.length, total: items.length, unresolved: m.unresolved });
+      // The review rules for normal MRs would read a release's many comments as review of your work.
+      Object.assign(m, { isRelease: true, reason: status.reason, urgent: false, urgentReason: null, needsYou: false });
+      const card = await makeCard({ issues: [], mrList: [m], standaloneMR: true });
+      const link = (it) => ({ ref: it.ref, url: it.url, iid: it.iid, title: byRef.get(it.ref)?.title || null, state: byRef.get(it.ref)?.state || null, cardId: cardOf.get(it.ref)?.id || null });
+      Object.assign(card, {
+        reason: status.reason,
+        asked: status.asked,
+        finishedAt: status.finished ? m.mergedAt || m.closedAt || m.updatedAt : null,
+        release: { yours: yours.map(link), total: items.length, stage: (d.mr.labels || []).find((l) => /^DO::/.test(l))?.slice(4) || null, mentions, merged: m.state === 'merged' },
+      });
+      out.push(card);
+      for (const it of yours) {
+        const c = cardOf.get(it.ref);
+        if (c) (c.releases ||= []).push({ ref: m.ref, url: m.url, iid: m.iid, title: m.title, state: m.state, asked: status.asked, cardId: card.id, about: it.ref });
+      }
+    }
+    return Releases.orderReleases(out);
   }
 
   // Open work items and MRs with a label, anywhere the person can see, or in one project or group. 20 of each at most, to keep syncs light.

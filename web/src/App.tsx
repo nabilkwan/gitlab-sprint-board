@@ -41,7 +41,7 @@ function useKeys() {
       if (e.key === '/') { const s = document.querySelector<HTMLInputElement>('.board-search'); if (s) { e.preventDefault(); s.focus(); } }
       if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'l') openDialog('list');
-      if (e.key === 'b') openDialog('backlog');
+      if (e.key === 'b') { e.preventDefault(); openDialog('backlog'); }
       if (e.key === 'm') openDialog('mentions');
       if (e.key === 'n') setN({ open: !N.open });
       if (e.key === 'r') { S.detailCache.clear(); load(true); }

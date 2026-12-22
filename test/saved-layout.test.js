@@ -22,6 +22,6 @@ test('a page saved in an older format is replaced by the default page, and savin
   const r = await call(board, 'POST', '/api/layout', { layout });
   board.stop();
   assert.equal(r.status, 200);
-  assert.equal(r.data.layout.v, 4);
-  assert.equal(saved.at(-1).layout.v, 4);
+  assert.equal(r.data.layout.v, 5);
+  assert.equal(saved.at(-1).layout.v, 5);
 });

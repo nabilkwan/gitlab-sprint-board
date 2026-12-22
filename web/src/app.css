@@ -496,3 +496,26 @@ html.pick-group [data-pick] { outline: 2px solid var(--puck-color-interactive, #
 
 /* The card panel and the dialogs are outside the page, so they take its font size here. */
 .drawer > *, .dialog > * { zoom: var(--page-zoom, 1); }
+
+/* Releases: release MRs that ship your MRs */
+.pill.release { background: color-mix(in srgb, var(--c-review) 16%, transparent); color: var(--text); border-color: color-mix(in srgb, var(--c-review) 40%, transparent); }
+button.pill.release { cursor: pointer; font: inherit; font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
+button.pill.release:hover { border-color: var(--c-review); }
+.pill.release.asked { background: color-mix(in srgb, var(--bad) 16%, transparent); border-color: color-mix(in srgb, var(--bad) 55%, transparent); font-weight: 600; }
+.pill.release.finished { opacity: .7; }
+.pill.release svg { width: 11px; height: 11px; }
+.card-releases { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 4px; }
+.release-card.asked { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad), var(--shadow); }
+.card-title.crossed { text-decoration: line-through; color: var(--muted); }
+.release-mine { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+.release-mr { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 12px; color: var(--text-2); text-decoration: none; padding: 2px 0; }
+.release-mr .muted { flex: none; font-size: 11.5px; }
+.release-mr .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.release-mr:hover .t { color: var(--text); text-decoration: underline; }
+.release-head { display: flex; flex-direction: column; gap: 4px; }
+.release-head .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
+.release-head .reason { color: var(--muted); }
+.release-head h4 { margin: 8px 0 0; font-size: 12px; color: var(--muted); font-weight: 600; }
+.list-search { display: flex; align-items: center; gap: 10px; padding: 0 0 10px; }
+.list-search .search { flex: 1; width: auto; max-width: none; height: 34px; }
+.list-search .muted { font-size: 12.5px; white-space: nowrap; }

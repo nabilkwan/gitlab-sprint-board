@@ -10,7 +10,7 @@ const types = (p) => { const out = []; L.walk(p.content, (n) => out.push(n.type)
 
 test('a saved one-page board is a site with only its home page', () => {
   const site = L.sanitize({ v: 3, page: page(P('Heading', 'h', { text: 'Hello' })) });
-  assert.equal(site.v, 4);
+  assert.equal(site.v, 5);
   assert.deepEqual(site.pages, []);
   assert.deepEqual(site.home, { name: 'Home', icon: 'home' });
   assert.deepEqual(L.allPages(site).map((p) => [p.id, p.slug, p.name]), [['home', '', 'Home']]);

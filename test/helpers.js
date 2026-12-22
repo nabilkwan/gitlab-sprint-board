@@ -12,6 +12,7 @@ const listen = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () 
 
 // Fake GitLab. tokens: { token: { id, username, scopes, expires_at, issues, reviewing, authored, discussions: { iid: [] },
 // projects: { path: { default_branch, pipelines: { branch: [] }, failedJobs: { pipelineId: [] } } } } }. Delete one to revoke it.
+// releases: release MRs, found by a project's "Release" title search.
 // fault(req) may return { status, headers } to fail that request; hits counts requests.
 async function fakeGitlab(tokens, { fault } = {}) {
   const counter = { hits: 0 };
@@ -37,10 +38,12 @@ async function fakeGitlab(tokens, { fault } = {}) {
     if (label && (p === '/issues' || inProject)) return reply(200, (t.labelled || []).filter((i) => i.labels.includes(label) && (!inProject || i.references.full.startsWith(`${decodeURIComponent(inProject[1])}#`))));
     if (p === '/merge_requests' && url.searchParams.get('reviewer_username') === t.username) return reply(200, t.reviewing || []);
     if (p === '/merge_requests' && url.searchParams.get('author_username') === t.username && url.searchParams.get('state') === 'opened') return reply(200, t.authored || []);
+    const projectMRs = p.match(/^\/projects\/(\d+)\/merge_requests$/);
+    if (projectMRs && url.searchParams.get('search') === 'Release') return reply(200, (t.releases || []).filter((r) => r.project_id === Number(projectMRs[1])));
     const talk = p.match(/\/merge_requests\/(\d+)\/discussions$/);
     if (talk) return reply(200, t.discussions?.[talk[1]] || []);
     const mr = p.match(/^\/projects\/(\d+)\/merge_requests\/(\d+)$/);
-    if (mr) { const m = [...(t.reviewing || []), ...(t.authored || [])].find((x) => x.project_id === Number(mr[1]) && x.iid === Number(mr[2])); if (m) return reply(200, m); }
+    if (mr) { const m = [...(t.reviewing || []), ...(t.authored || []), ...(t.releases || [])].find((x) => x.project_id === Number(mr[1]) && x.iid === Number(mr[2])); if (m) return reply(200, m); }
     if (/\/merge_requests\/\d+\/approvals$/.test(p)) return reply(200, { approved_by: (t.approvals || []).map((u) => ({ user: { username: u } })) });
     const project = p.match(/^\/projects\/([^/]+)(\/pipelines(?:\/(\d+)\/jobs)?)?$/);
     if (t.projects && project) {

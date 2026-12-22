@@ -11,6 +11,7 @@ import { ChartPart } from '../parts/Chart.tsx';
 import { DueTimelinePart } from '../parts/DueTimeline.tsx';
 import { WaitingOnPart } from '../parts/WaitingOn.tsx';
 import { PinnedPart } from '../parts/Pinned.tsx';
+import { ReleasesPart } from '../parts/Releases.tsx';
 import { ActivityPart } from '../parts/Activity.tsx';
 import { ProjectPipelinesPart } from '../parts/ProjectPipelines.tsx';
 import { PartBoundary } from '../parts/Boundary.tsx';
@@ -25,7 +26,7 @@ const RENDER: Record<string, ComponentType<any>> = {
   Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, PriorityFilter: Top.PriorityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
   Board: BoardPart, BoardView: BoardViewPart, Column: ColumnPart, Urgent: UrgentPart,
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
-  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Chart: ChartPart, DueTimeline: DueTimelinePart, WaitingOn: WaitingOnPart, Pinned: PinnedPart, ProjectPipelines: ProjectPipelinesPart, Activity: ActivityPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
+  Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Chart: ChartPart, DueTimeline: DueTimelinePart, WaitingOn: WaitingOnPart, Pinned: PinnedPart, Releases: ReleasesPart, ProjectPipelines: ProjectPipelinesPart, Activity: ActivityPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,
   Heading: Sec.HeadingPart, Text: Sec.TextPart, Spacer: Sec.SpacerPart,
   Split: B.SplitPart, Box: B.BoxPart, Columns: B.ColumnsPart, Tabs: B.TabsPart, Fold: B.FoldPart, Image: B.ImagePart, Icon: B.IconPart, LinkButton: B.LinkButtonPart,
   Badge: B.BadgePart, Callout: B.CalloutPart, Quote: B.QuotePart, Code: B.CodePart, List: B.ListPart, Table: B.TablePart, Markdown: B.MarkdownPart, Progress: B.ProgressPart,
@@ -57,7 +58,7 @@ const yesNo = (label: string): Field => ({ type: 'radio', label, options: [{ lab
 const custom = (label: string, render: (p: any) => ReactNode): Field => ({ type: 'custom', label, render: render as any });
 
 function fieldFor(type: string, key: string, p: any): Field | null {
-  const label = LABELS[key] || F.words(key);
+  const label = (type === 'Releases' && key === 'days' ? 'Days a finished release stays' : LABELS[key]) || F.words(key);
   switch (p.kind) {
     case 'text': return { type: 'text', label };
     case 'longText': return { type: 'textarea', label };

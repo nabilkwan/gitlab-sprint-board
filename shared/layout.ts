@@ -406,6 +406,10 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
     name: 'Waiting on', about: 'Who you are waiting for, or who is waiting for you, by person with the longest wait first.', kind: 'data',
     props: { title: sectionTitle, mode: { kind: 'enum', values: WAIT_MODES }, when: { kind: 'filter' }, follow: { kind: 'bool', fallback: true } },
   },
+  Releases: {
+    name: 'Releases', about: 'Release MRs that ship your work: the ones asking for you first, in red, then open ones, then finished ones crossed out until they go to the backlog.', kind: 'data',
+    props: { title: sectionTitle, days: { kind: 'int', min: 1, max: 14, fallback: 1 } },
+  },
   Pinned: {
     name: 'Pinned cards', about: 'Up to five cards you pick, always in view whatever the search and filters.', kind: 'data',
     props: { title: sectionTitle, pins: { kind: 'pins' } },
@@ -455,7 +459,7 @@ export type Node = { type: string; props: Obj & { id: string; style: Style } };
 export type Page = { root: { props: Look }; content: Node[] };
 // The home page is layout.page, at the board's own address; other pages are in layout.pages, at #/<slug>.
 export type SitePage = { id: string; name: string; slug: string; icon: string; page: Page };
-export type Layout = { v: 4; home: { name: string; icon: string }; page: Page; pages: SitePage[] };
+export type Layout = { v: 5; home: { name: string; icon: string }; page: Page; pages: SitePage[] };
 export const MAX_PAGES = 12;
 
 const MAX_NODES = 250;
@@ -550,14 +554,36 @@ export function sanitize(input: unknown): Layout {
     const slug = uniqueSlug(slugify(typeof p.slug === 'string' && p.slug.trim() ? p.slug : name) || `page-${pages.length + 1}`, slugs);
     pages.push({ id: p.id, name, slug, icon: pick(p.icon, ICON_NAMES, 'folder'), page: { root: { props: { ...siteLook } }, content: contentOf(p.page) } });
   }
-  const layout: Layout = { v: 4, home: { name: text(homeIn.name, 40) || 'Home', icon: pick(homeIn.icon, ICON_NAMES, 'home') }, page: home, pages };
+  const layout: Layout = { v: 5, home: { name: text(homeIn.name, 40) || 'Home', icon: pick(homeIn.icon, ICON_NAMES, 'home') }, page: home, pages };
 
   // A review list points at a column of the board; one that no longer exists falls back to Review or the first column.
   const ids = new Set(columnsOf(layout).map((c) => c.id));
   for (const { props, key } of pending) if (!ids.has(props[key] as string) && props[key] !== 'urgent') props[key] = ids.has('review') ? 'review' : [...ids][0] || 'urgent';
   for (const { props, key } of pageRefs) if (!pageIds.has(props[key] as string)) props[key] = 'home';
   for (const p of allPages(layout)) ensureMenu(p.page.content, seen);
+  if (typeof src.v === 'number' && src.v < 5) addReleases(layout, seen);
   return layout;
+}
+// Pages saved before the Releases section get it once, above the board; removed after that, it stays removed.
+function addReleases(layout: Layout, seen: Set<string>): void {
+  if (find(layout, 'Releases')) return;
+  const make = (): Node => ({ type: 'Releases', props: { id: freshId('Releases', seen), style: {}, title: '', days: 1 } } as Node);
+  // Beside the board (a row or grid) would squeeze both, so it goes above that row instead.
+  const above = (nodes: Node[]): boolean => {
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n.type === 'Board') { nodes.splice(i, 0, make()); return true; }
+      const sideBySide = n.type === 'Group' && n.props.direction !== 'column';
+      for (const [key, p] of Object.entries(COMPONENTS[n.type]?.props || {})) {
+        if (p.kind !== 'slot') continue;
+        const kids = (n.props[key] as Node[]) || [];
+        if (sideBySide && has(kids, 'Board')) { nodes.splice(i, 0, make()); return true; }
+        if (!sideBySide && above(kids)) return true;
+      }
+    }
+    return false;
+  };
+  for (const p of allPages(layout)) if (above(p.page.content)) return;
 }
 // Every page keeps a My board button, so the editor can always be reached.
 function ensureMenu(content: Node[], seen: Set<string>): void {
@@ -600,6 +626,8 @@ export function allPages(layout: Layout): SitePage[] {
 export function walkSite(layout: Layout, fn: (n: Node, page: SitePage) => void): void {
   for (const p of allPages(layout)) walk(p.page.content, (n) => fn(n, p));
 }
+// How many days a finished release stays in the Releases section before the backlog: the first section's setting.
+export const releaseDays = (layout: Layout): number => (find(layout, 'Releases')?.props.days as number) || 1;
 export const pageAt = (layout: Layout, slug: string): SitePage => allPages(layout).find((p) => p.slug === slug) || allPages(layout)[0];
 const find = (layout: Layout, type: string): Node | null => {
   let hit: Node | null = null;
@@ -964,7 +992,7 @@ export const DESIGNS: Record<string, { name: string; about: string; look: Partia
   contrast: { name: 'High contrast', about: 'White on black, strong lines, larger text.', look: { theme: 'contrast', accent: '#ffd60a', textSize: 'large' } },
 };
 
-// The board as it started, with fresh ids each time.
+// The board as it started, with fresh ids each time. Read as a v4 page, so Releases goes above the board as on any upgrade.
 export function defaultLayout(template = 'classic'): Layout {
-  return sanitize({ page: { root: { props: look(null) }, content: clone(TEMPLATES[template].content()) } });
+  return sanitize({ v: 4, page: { root: { props: look(null) }, content: clone(TEMPLATES[template].content()) } });
 }

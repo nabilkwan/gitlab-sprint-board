@@ -2,7 +2,7 @@
 // the board's name, counters, buttons and filters.
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { prioritiesIn, type Style } from '../../../shared/layout.ts';
-import { S, liveMRs, openDialog, remember, set, syncNow, useStore, emit } from '../store.ts';
+import { S, backlogItems, liveMRs, openDialog, remember, set, syncNow, useStore, emit } from '../store.ts';
 import { N, NotifPanel, setN, unreadCount, useRing } from '../notifications.tsx';
 import { useHost } from '../host.ts';
 import { ago, cx, fullDate, ICONS, Logo } from '../lib/util.tsx';
@@ -122,8 +122,7 @@ export function MentionsButtonPart(p: Btn) {
 }
 export function BacklogButtonPart(p: Btn) {
   useStore();
-  const n = (S.board?.cards || []).filter((c: any) => c.backlog).length;
-  return <TopButton {...p} type="BacklogButton" icon={ICONS.box} badge={n} muted title="Approved or done a while ago (B)" onClick={() => openDialog('backlog')} />;
+  return <TopButton {...p} type="BacklogButton" icon={ICONS.box} badge={backlogItems().length} muted title="Approved or done a while ago (B)" onClick={() => openDialog('backlog')} />;
 }
 export function ReviewListButtonPart(p: Btn) {
   return <TopButton {...p} type="ReviewListButton" icon={ICONS.list} title="List MRs per column with their work items and links (L)" onClick={() => openDialog('list')} />;

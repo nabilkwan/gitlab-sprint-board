@@ -2,6 +2,7 @@
 import type { CSSProperties, DragEvent } from 'react';
 import { S, emit, liveMRs, openDrawer, statusName, type Card as CardT, type Mr } from '../store.ts';
 import { Boundary, FailedNote } from '../parts/Boundary.tsx';
+import { ReleaseLinks } from '../parts/Releases.tsx';
 import { ICONS, StatusIcon, ago, cx, fullDate, shortProject, shortRef } from '../lib/util.tsx';
 
 const draftsLabel = () => S.board?.ui?.draftsDir || '~/mr-drafts';
@@ -83,6 +84,7 @@ function CardBody({ card }: { card: CardT }) {
       </div>
       <div className="card-title">{card.title}</div>
       {card.mrs.some((m: Mr) => m.state !== 'closed') && <div className="card-mrs">{card.mrs.filter((m: Mr) => m.state !== 'closed').map((m: Mr) => <MrRow key={m.key} m={m} cardId={card.id} />)}</div>}
+      <ReleaseLinks card={card} />
       {urgentMr
         ? <div className="card-urgent">{ICONS.flag} !{urgentMr.iid}: {urgentMr.urgentReason}</div>
         : last && (needs || fresh > 0) && <div className="card-last"><span><b>{last.by}</b> on !{last.mr.iid}: {last.excerpt}</span></div>}

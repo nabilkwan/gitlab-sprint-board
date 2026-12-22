@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { S, autoColumn, cardById, closeDrawer, columnMeta, emit, findIssue, findMr, liveMRs, load, moveCard, shownColumns, statusName, toast, useStore, type Card, type Mr } from '../store.ts';
 import { Boundary, FailedNote } from '../parts/Boundary.tsx';
+import { ReleaseLinks, YourMRs } from '../parts/Releases.tsx';
 import { api, ago, copyText, cx, dur, fullDate, Html, ICONS, shortProject, shortRef, StatusIcon, Avatar, Users } from '../lib/util.tsx';
 
 const draftsLabel = () => S.board?.ui?.draftsDir || '~/mr-drafts';
@@ -349,7 +350,19 @@ function DrawerBody({ card }: { card: Card }) {
           <h2 className="dr-title">{card.title}</h2>
           <button className="btn btn-ghost dr-close" title="Close (Esc)" onClick={closeDrawer}>{ICONS.close}</button>
         </div>
-        {card.issues.length ? (
+        {card.release ? (
+          <div className="release-head">
+            <div className="row">
+              <span className="pill release">Release</span>
+              {card.release.stage && !card.finishedAt && <span className="pill">{card.release.stage}</span>}
+              {card.asked && <span className="pill needs">{ICONS.flag}Asks you</span>}
+              {card.finishedAt && <span className={cx('pill', card.release.merged ? 'done' : 'closed')} title={fullDate(card.finishedAt)}>{card.release.merged ? 'Released' : 'Closed'} {ago(card.finishedAt)}</span>}
+              <span className="reason">{card.reason}</span>
+            </div>
+            <h4>Your MRs in it: {card.release.yours.length} of {card.release.total}</h4>
+            <YourMRs r={card} />
+          </div>
+        ) : card.issues.length ? (
           <div className="issue-list">{card.issues.map((i: any) => (
             <div key={i.key} className="issue-item">
               <a className={cx('ref', i.state === 'closed' && 'closed')} href={i.url} target="_blank" rel="noopener">{shortRef(i.ref)} {ICONS.external}</a>
@@ -361,7 +374,8 @@ function DrawerBody({ card }: { card: Card }) {
             </div>
           ))}</div>
         ) : <div className="muted" style={{ fontSize: 13 }}>This MR isn't linked to a work item you're assigned to.</div>}
-        <div className="dr-controls">
+        <ReleaseLinks card={card} />
+        {!card.release && <div className="dr-controls">
           <span className="col-chip"><span className="status-dot" style={{ background: 'var(--col)' }} /></span>
           <select className="col-select" title="Move to column" value={card.view?.column} onChange={(e) => moveCard(card.id, e.target.value)}>
             {shownColumns().filter((k) => k !== 'tray' || auto === 'tray').map((k) => <option key={k} value={k}>{meta[k]?.title}{k === auto ? ' (auto)' : ''}</option>)}
@@ -370,7 +384,7 @@ function DrawerBody({ card }: { card: Card }) {
           <span className="reason">{card.reason}</span>
           <span className="spacer" />
           <button className="btn btn-sm btn-ghost" onClick={hide}>{card.hidden ? 'Unhide card' : 'Hide card'}</button>
-        </div>
+        </div>}
       </div>
       <div className="dr-body">
         <nav className="mr-nav">

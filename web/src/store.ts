@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import * as L from '../../shared/layout.ts';
 import { hasPipelines, type BranchPipeline } from '../../shared/pipelines.ts';
+import * as Rel from '../../shared/releases.ts';
 import { api, setShortNames, shortRef, shortTime } from './lib/util.tsx';
 
 const POLL_MS = 60 * 1000;
@@ -145,8 +146,16 @@ export function columnMeta(layout = layoutNow()): ColumnMeta {
 export const statusName = (st: string) => (st === 'urgent' ? L.urgentOf(layoutNow()).title : L.META[st as L.Status]?.title || st);
 
 export const liveMRs = (card: Card): Mr[] => card.mrs.filter((m: Mr) => m.state !== 'closed');
-export const cardById = (id: string | null) => (id ? S.board?.cards.find((c: Card) => c.id === id) : null);
-export function findMr(key: string | null) { for (const c of S.board?.cards || []) for (const m of c.mrs) if (m.key === key) return m; return null; }
+// Cards on the board, and the releases beside it (they open in the same panel).
+const everything = (): Card[] => [...(S.board?.cards || []), ...(S.board?.releases || [])];
+export const cardById = (id: string | null) => (id ? everything().find((c: Card) => c.id === id) : null);
+export function findMr(key: string | null) { for (const c of everything()) for (const m of c.mrs) if (m.key === key) return m; return null; }
+// A finished release has left the Releases section for the backlog.
+export const releaseGone = (r: Card, layout = layoutNow()) => Rel.inBacklog(r, L.releaseDays(layout));
+// What the backlog holds, the latest finished first: the Backlog button counts it and the dialog lists it.
+const finishedAt = (c: Card): string => c.finishedAt || c.approvedAt || '';
+export const backlogItems = (): Card[] => [...(S.board?.cards || []).filter((c: Card) => c.backlog), ...(S.board?.releases || []).filter((r: Card) => releaseGone(r))]
+  .sort((a, b) => finishedAt(b).localeCompare(finishedAt(a)));
 export function findIssue(key: string | null) { for (const c of S.board?.cards || []) for (const i of c.issues) if (i.key === key) return i; return null; }
 // Where the board would put the card if it hadn't been moved by hand.
 export const autoColumn = (card: Card) => L.place({ ...card, manual: false }, layoutNow()).column;
@@ -177,9 +186,13 @@ function matchesFilters(card: Card, exceptPick?: string) {
     if (!L.pickCards([card], layoutNow(), { when: S.pick.when, sort: 'board' }).length) return false;
     if (S.pick.group && !L.inGroup(card, layoutNow(), S.pick.group)) return false;
   }
-  const q = S.search.trim().toLowerCase();
+  return matchesText(card, S.search);
+}
+// Every word of the search is in the card's title, refs, labels, MR titles, branches or reviewers (or extra).
+export function matchesText(card: Card, query: string, extra: string[] = []) {
+  const q = query.trim().toLowerCase();
   if (!q) return true;
-  const hay = [card.title, ...card.issues.flatMap((i: any) => [i.ref, shortRef(i.ref), `#${i.iid}`, i.title, ...i.labels]),
+  const hay = [card.title, ...extra, ...card.issues.flatMap((i: any) => [i.ref, shortRef(i.ref), `#${i.iid}`, i.title, ...i.labels]),
     ...card.mrs.flatMap((m: Mr) => [m.ref, shortRef(m.ref), `!${m.iid}`, m.title, m.sourceBranch, ...m.reviewers])].join(' ').toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }

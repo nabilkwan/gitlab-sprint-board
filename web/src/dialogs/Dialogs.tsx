@@ -1,6 +1,7 @@
 // The board's dialogs: track, review list, backlog, mentions, My board, and the yes-or-no popup.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { S, closeAsk, closeDialog, columnMeta, listRows, liveMRs, load, openDrawer, popups, sectionCards, shownColumns, startEditing, toast, useStore, set } from '../store.ts';
+import { S, backlogItems, closeAsk, closeDialog, columnMeta, layoutNow, listRows, liveMRs, load, matchesText, openDrawer, popups, sectionCards, shownColumns, startEditing, toast, useStore, set } from '../store.ts';
+import { releaseDays } from '../../../shared/layout.ts';
 import { api, ago, copyText, cx, fullDate, Html, ICONS, shortRef, StatusIcon, Avatar, User } from '../lib/util.tsx';
 import { useHost, hostAct } from '../host.ts';
 import { Boundary, FailedNote } from '../parts/Boundary.tsx';
@@ -96,25 +97,37 @@ function ReviewListDialog() {
   );
 }
 
+const finishedAt = (c: any) => c.finishedAt || c.approvedAt || '';
+
 function BacklogDialog() {
   const open = S.dialog === 'backlog';
-  const cards = open ? (S.board?.cards || []).filter((c: any) => c.backlog).sort((a: any, b: any) => (b.approvedAt || '').localeCompare(a.approvedAt || '')) : [];
+  // Kept while the dialog is closed, so opening a card and coming back keeps the search.
+  const [query, setQuery] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open) input.current?.select(); }, [open]);
+  const all = open ? backlogItems() : [];
+  const cards = all.filter((c: any) => matchesText(c, query, [c.reason, c.release ? 'release' : '']));
+  const days = releaseDays(layoutNow());
   return (
     <Dialog open={open} onClose={closeDialog} className="dialog-wide" label="Backlog">
       <div className="list-head">
         <h3>Backlog</h3>
-        <span className="muted" style={{ fontSize: 12.5 }}>Approved or done more than {S.board?.backlogDays} days ago, or closed without merging. Open one and pick another column to bring it back to the board.</span>
+        <span className="muted" style={{ fontSize: 12.5 }}>Approved or done more than {S.board?.backlogDays} days ago (releases: {days} day{days === 1 ? '' : 's'} after they finish), or closed without merging. Open one and pick another column to bring it back to the board.</span>
+      </div>
+      <div className="list-search">
+        <label className="search">{ICONS.search}<input type="search" placeholder="Search the backlog: title, #iid, !iid, project, label, status…" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search the backlog" ref={input} /></label>
+        {query.trim() && <span className="muted">{cards.length} of {all.length}</span>}
       </div>
       <div className="list-body">
-        {!cards.length ? <div className="list-empty">Nothing in the backlog.</div> : (
+        {!all.length ? <div className="list-empty">Nothing in the backlog.</div> : !cards.length ? <div className="list-empty">Nothing in the backlog matches “{query.trim()}”.</div> : (
           <table className="list-table">
             <thead><tr><th>Work item</th><th>Merge requests</th><th>Status</th><th>Approved</th></tr></thead>
             <tbody>{cards.map((c: any) => (
               <tr key={c.id} className="clickable" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) openDrawer(c.id); }}>
-                <td>{c.issues.length ? c.issues.map((i: any) => <a key={i.key} className="ref" href={i.url} target="_blank" rel="noopener">{shortRef(i.ref)}{ICONS.external}</a>) : <span className="muted">no work item</span>}<div className="t">{c.title}</div></td>
+                <td>{c.issues.length ? c.issues.map((i: any) => <a key={i.key} className="ref" href={i.url} target="_blank" rel="noopener">{shortRef(i.ref)}{ICONS.external}</a>) : c.release ? <span className="pill release">Release</span> : <span className="muted">no work item</span>}<div className="t">{c.title}</div></td>
                 <td>{liveMRs(c).length ? liveMRs(c).map((m) => <a key={m.key} className="ref" href={m.url} target="_blank" rel="noopener"><StatusIcon status={m.pipeline?.status} /> {shortRef(m.ref)}</a>) : <span className="muted">—</span>}</td>
                 <td>{c.reason}{c.cancelled ? <> <span className="pill closed">Closed</span></> : c.done ? <> <span className="pill done">Done</span></> : null}</td>
-                <td title={fullDate(c.approvedAt)}>{ago(c.approvedAt)}</td>
+                <td title={fullDate(finishedAt(c))}>{ago(finishedAt(c))}</td>
               </tr>
             ))}</tbody>
           </table>

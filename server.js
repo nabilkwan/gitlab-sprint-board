@@ -361,11 +361,7 @@ function labelChanges(events) {
   })).slice(-20);
 }
 
-// Backlog: approved for longer than backlogDays, or cancelled (closed without merging) unless moved back by hand.
-function inBacklog(c) {
-  if (c.cancelled && !c.manual) return true;
-  return c.column === 'approved' && !!c.approvedAt && Date.now() - new Date(c.approvedAt).getTime() > CONFIG.backlogDays * 864e5;
-}
+const inBacklog = (c) => Release.inBacklog(c, CONFIG);
 
 async function buildBoard() {
   const t0 = Date.now();
@@ -527,7 +523,7 @@ async function buildBoard() {
 
   cards.sort((a, b) => (b.attention - a.attention) || b.updatedAt.localeCompare(a.updatedAt));
   return {
-    generatedAt: new Date().toISOString(), tookMs: Date.now() - t0, me: CONFIG.me, gitlab: WEB, columns: LANES, backlogDays: CONFIG.backlogDays,
+    generatedAt: new Date().toISOString(), tookMs: Date.now() - t0, me: CONFIG.me, gitlab: WEB, columns: LANES, backlogDays: CONFIG.backlogDays, releaseBacklogDays: CONFIG.releaseBacklogDays ?? 1,
     // Page settings: short project names, the drafts folder shown in labels, and the optional "Validate" prompt.
     ui: { shortNames: CONFIG.shortNames || [], draftsDir: CONFIG.draftsDir || '~/mr-drafts', validateCommand: CONFIG.validateCommand || null },
     cards,

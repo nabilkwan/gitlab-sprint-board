@@ -89,3 +89,30 @@ test('where the release card goes', () => {
   assert.equal(R.releaseStatus({ state: 'opened', mentions: [], labels: [], mine: 1, total: 1, unresolved: 0 }).reason, 'Release: 1 of 1 MRs are yours');
   assert.deepEqual(R.releaseStatus({ state: 'merged', mentions: ask, labels: [], mine: 1, total: 1, unresolved: 0 }), { auto: 'approved', urgent: false, reason: 'Released' });
 });
+
+test('a finished release leaves Approved for the backlog after a day; other cards wait backlogDays', () => {
+  const now = Date.parse('2026-12-22T12:00:00Z');
+  const hoursAgo = (h) => new Date(now - h * 3600e3).toISOString();
+  const cfg = { backlogDays: 7, releaseBacklogDays: 1 };
+  const release = (h, extra = {}) => ({ column: 'approved', approvedAt: hoursAgo(h), release: {}, ...extra });
+  assert.equal(R.inBacklog(release(23), cfg, now), false);
+  assert.equal(R.inBacklog(release(25), cfg, now), true);
+  assert.equal(R.inBacklog({ column: 'approved', approvedAt: hoursAgo(25) }, cfg, now), false);
+  assert.equal(R.inBacklog({ column: 'approved', approvedAt: hoursAgo(7 * 24 + 1) }, cfg, now), true);
+});
+
+test('the release delay can be changed, and defaults to one day', () => {
+  const now = Date.parse('2026-12-22T12:00:00Z');
+  const card = { column: 'approved', approvedAt: new Date(now - 30 * 3600e3).toISOString(), release: {} };
+  assert.equal(R.inBacklog(card, { backlogDays: 7 }, now), true);
+  assert.equal(R.inBacklog(card, { backlogDays: 7, releaseBacklogDays: 2 }, now), false);
+});
+
+test('cards outside Approved, or without a time, stay where they are; cancelled ones go straight to the backlog', () => {
+  const now = Date.parse('2026-12-22T12:00:00Z');
+  const cfg = { backlogDays: 7, releaseBacklogDays: 1 };
+  assert.equal(R.inBacklog({ column: 'review', approvedAt: '2026-01-01T00:00:00Z', release: {} }, cfg, now), false);
+  assert.equal(R.inBacklog({ column: 'approved', approvedAt: null, release: {} }, cfg, now), false);
+  assert.equal(R.inBacklog({ column: 'approved', cancelled: true, release: {} }, cfg, now), true);
+  assert.equal(R.inBacklog({ column: 'review', cancelled: true, manual: true }, cfg, now), false);
+});

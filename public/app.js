@@ -195,9 +195,13 @@ function matchesFilters(card) {
   if (ui.focus === 'needs' && !liveMRs(card).some((m) => m.needsYou)) return false;
   if (ui.focus === 'failed' && !liveMRs(card).some((m) => m.pipeline?.status === 'failed')) return false;
   if (ui.focus === 'new' && !liveMRs(card).some((m) => m.newComments > 0)) return false;
-  const q = els.search.value.trim().toLowerCase();
+  return matchesText(card, els.search.value);
+}
+// Every word typed must appear in the card's title, refs, labels, MR titles, branches or reviewers.
+function matchesText(card, query, extra = []) {
+  const q = query.trim().toLowerCase();
   if (!q) return true;
-  const hay = [card.title, ...card.issues.flatMap((i) => [i.ref, shortRef(i.ref), `#${i.iid}`, i.title, ...i.labels]),
+  const hay = [card.title, ...extra, ...card.issues.flatMap((i) => [i.ref, shortRef(i.ref), `#${i.iid}`, i.title, ...i.labels]),
     ...card.mrs.flatMap((m) => [m.ref, shortRef(m.ref), `!${m.iid}`, m.title, m.sourceBranch, ...m.reviewers])].join(' ').toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
@@ -997,7 +1001,7 @@ listEls.copy.addEventListener('click', async () => {
 
 // ---------- backlog & mentions ----------
 
-const bl = { dialog: $('#backlogDialog'), body: $('#backlogBody'), note: $('#backlogNote'), badge: $('#backlogBadge') };
+const bl = { dialog: $('#backlogDialog'), body: $('#backlogBody'), note: $('#backlogNote'), badge: $('#backlogBadge'), search: $('#backlogSearch'), count: $('#backlogCount') };
 const mn = { dialog: $('#mentionsDialog'), body: $('#mentionsBody'), tabs: $('#mentionsTabs'), badge: $('#mentionsBadge'), data: null, tab: 'pending' };
 
 document.querySelectorAll('[data-close-dialog]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
@@ -1012,19 +1016,26 @@ function renderBadges() {
 }
 
 function renderBacklog() {
-  const cards = ui.board.cards.filter((c) => c.backlog).sort((a, b) => (b.approvedAt || '').localeCompare(a.approvedAt || ''));
-  bl.note.textContent = `Approved or done more than ${ui.board.backlogDays} days ago, or closed without merging. Open one and pick another column to bring it back to the board.`;
-  if (!cards.length) { bl.body.innerHTML = '<div class="list-empty">Nothing in the backlog.</div>'; return; }
+  const all = ui.board.cards.filter((c) => c.backlog).sort((a, b) => (b.approvedAt || '').localeCompare(a.approvedAt || ''));
+  const cards = all.filter((c) => matchesText(c, bl.search.value, [c.reason]));
+  const day = (n) => `${n} day${n === 1 ? '' : 's'}`;
+  bl.note.textContent = `Approved or done more than ${day(ui.board.backlogDays)} ago (releases: ${day(ui.board.releaseBacklogDays ?? 1)}), or closed without merging. Open one and pick another column to bring it back to the board.`;
+  bl.count.textContent = bl.search.value.trim() ? `${cards.length} of ${all.length}` : '';
+  if (!all.length) { bl.body.innerHTML = '<div class="list-empty">Nothing in the backlog.</div>'; return; }
+  if (!cards.length) { bl.body.innerHTML = h`<div class="list-empty">Nothing in the backlog matches “${bl.search.value.trim()}”.</div>`; return; }
   bl.body.innerHTML = h`<table class="list-table">
     <thead><tr><th>Work item</th><th>Merge requests</th><th>Status</th><th>Approved</th></tr></thead>
     <tbody>${raw(cards.map((c) => h`<tr class="clickable" data-card="${c.id}">
-      <td>${raw(c.issues.map((i) => h`<a class="ref" href="${i.url}" target="_blank" rel="noopener">${shortRef(i.ref)}${raw(ICONS.external)}</a>`).join('') || '<span class="muted">no work item</span>')}<div class="t">${c.title}</div></td>
+      <td>${raw(c.issues.map((i) => h`<a class="ref" href="${i.url}" target="_blank" rel="noopener">${shortRef(i.ref)}${raw(ICONS.external)}</a>`).join('') || (c.release ? '<span class="pill release">Release</span>' : '<span class="muted">no work item</span>'))}<div class="t">${c.title}</div></td>
       <td>${raw(liveMRs(c).map((m) => h`<a class="ref" href="${m.url}" target="_blank" rel="noopener">${raw(statusIcon(m.pipeline?.status))} ${shortRef(m.ref)}</a>`).join('') || '<span class="muted">—</span>')}</td>
       <td>${c.reason}${raw(c.cancelled ? ' <span class="pill closed">Closed</span>' : c.done ? ' <span class="pill done">Done</span>' : '')}</td>
       <td title="${fullDate(c.approvedAt)}">${ago(c.approvedAt)}</td>
     </tr>`).join(''))}</tbody></table>`;
 }
-$('#backlogBtn').addEventListener('click', () => { renderBacklog(); bl.dialog.showModal(); });
+$('#backlogBtn').addEventListener('click', () => { renderBacklog(); bl.dialog.showModal(); bl.search.select(); });
+bl.search.addEventListener('input', renderBacklog);
+// A closed dialog's box keeps focus otherwise, and swallows the keyboard shortcuts.
+bl.dialog.addEventListener('close', () => bl.search.blur());
 bl.body.addEventListener('click', (e) => {
   if (e.target.closest('a')) return;
   const row = e.target.closest('[data-card]');
@@ -1479,7 +1490,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/') { e.preventDefault(); els.search.focus(); }
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'l') openList();
-  if (e.key === 'b') $('#backlogBtn').click();
+  if (e.key === 'b') { e.preventDefault(); $('#backlogBtn').click(); }
   if (e.key === 'm') $('#mentionsBtn').click();
   if (e.key === 'n') nt.btn.click();
   if (e.key === 'r' && !e.ctrlKey && !e.metaKey) { ui.detailCache.clear(); load(true); }

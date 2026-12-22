@@ -72,4 +72,12 @@ function releaseStatus({ state, mentions, labels, mine, total, unresolved }) {
   return { auto: 'review', urgent: false, reason: `Release: ${parts.join(' · ')}` };
 }
 
-module.exports = { isRelease, releaseItems, mineIn, openMentions, releaseStatus };
+// Backlog: in Approved for longer than backlogDays (a finished release: releaseBacklogDays, 1 by default), or
+// cancelled (closed without merging) unless moved back by hand.
+function inBacklog(card, { backlogDays, releaseBacklogDays = 1 }, now = Date.now()) {
+  if (card.cancelled && !card.manual) return true;
+  const days = card.release ? releaseBacklogDays : backlogDays;
+  return card.column === 'approved' && !!card.approvedAt && now - Date.parse(card.approvedAt) > days * 864e5;
+}
+
+module.exports = { isRelease, releaseItems, mineIn, openMentions, releaseStatus, inBacklog };

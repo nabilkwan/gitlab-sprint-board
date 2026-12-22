@@ -29,6 +29,7 @@
   "botPattern": "coderabbit|bot$|^ghost$",
   "closedIssueDays": 30,
   "backlogDays": 7,
+  "releaseBacklogDays": 1,
   "urgentSeverity": 4,
   "refreshSeconds": 120,
   "quickCheckSeconds": 20,

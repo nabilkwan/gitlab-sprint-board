@@ -48,6 +48,7 @@ export const S = {
   cardsDialog: null as CardPick | null,
   search: '',
   severity: saved('severity', 'all'),
+  priority: saved('priority', 'all'),
   sort: saved('sort', 'activity'),
   showDone: saved('showDone', 'true') !== 'false',
   showHidden: false,
@@ -158,11 +159,15 @@ const SORTS: Record<string, (a: Card, b: Card) => number> = {
   updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
 };
 
+// Something on the page narrows the board down to some of its cards.
+export const isNarrowed = () => !!(S.search.trim() || S.severity !== 'all' || S.priority !== 'all' || S.focus || S.pick);
+
 function matchesFilters(card: Card, exceptPick?: string) {
   if (card.backlog) return false;
   const sev = S.severity;
   if (sev === 'none' && card.severityLevel) return false;
   if (sev !== 'all' && sev !== 'none' && (card.severityLevel || 0) < Number(sev)) return false;
+  if (!L.hasPriority(card, S.priority)) return false;
   if (!S.showDone && card.done) return false;
   if (!S.showHidden && (card.hidden || card.view?.hidden)) return false;
   if (S.focus === 'needs' && !liveMRs(card).some((m) => m.needsYou)) return false;
@@ -425,7 +430,7 @@ export function closeDialog() {
   set({ dialog: null });
 }
 
-export function remember(key: 'severity' | 'sort', value: string) {
+export function remember(key: 'severity' | 'priority' | 'sort', value: string) {
   localStorage.setItem(key, value);
   set({ [key]: value } as Partial<typeof S>);
 }

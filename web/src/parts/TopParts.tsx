@@ -1,7 +1,7 @@
 // The parts that hold other parts (top bar, filter bar, groups) and the ones that usually sit in them:
 // the board's name, counters, buttons and filters.
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import type { Style } from '../../../shared/layout.ts';
+import { prioritiesIn, type Style } from '../../../shared/layout.ts';
 import { S, liveMRs, openDialog, remember, set, syncNow, useStore, emit } from '../store.ts';
 import { N, NotifPanel, setN, unreadCount, useRing } from '../notifications.tsx';
 import { useHost } from '../host.ts';
@@ -182,6 +182,18 @@ export function SeverityFilterPart({ id, style, puck }: Base) {
         <option value="3">Severity 3+ · Serious</option>
         <option value="2">Severity 2+ · Medium</option>
         <option value="none">No severity label</option>
+      </select>
+    </Part>
+  );
+}
+export function PriorityFilterPart({ id, style, puck }: Base) {
+  useStore();
+  return (
+    <Part type="PriorityFilter" id={id} style={style} puck={puck} as="div" className="fold">
+      <select className="tb-select" title="Filter by priority label" value={S.priority} onChange={(e) => remember('priority', e.target.value)}>
+        <option value="all">All priorities</option>
+        {prioritiesIn(S.board?.cards || [], S.priority).map((p) => <option key={p} value={p}>Priority {p}</option>)}
+        <option value="none">No priority label</option>
       </select>
     </Part>
   );

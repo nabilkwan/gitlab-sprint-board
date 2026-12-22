@@ -178,6 +178,16 @@ the font size too.
 | ![Largest font size, normal](screens/font-size-normal.png) | ![Largest font size, a lot](screens/font-size-lots.png) |
 | ![Largest font size on a phone, normal](screens/font-size-phone-normal.png) | ![Largest font size on a phone, a lot](screens/font-size-phone-lots.png) |
 
+## Priority filter
+
+The filter bar can show only the cards with one `P` label, here P1. It lists the labels your cards have, works together
+with the search and the other filters, and is remembered in this browser.
+
+| Normal | A lot |
+|---|---|
+| ![Only P1 cards, normal](screens/priority-normal.png) | ![Only P1 cards, a lot](screens/priority-lots.png) |
+| ![Only P1 cards on a phone, normal](screens/priority-phone-normal.png) | ![Only P1 cards on a phone, a lot](screens/priority-phone-lots.png) |
+
 ## GitLab isn't answering
 
 While GitLab is down the page keeps the last good board, says how old it is and when the server tries again, and

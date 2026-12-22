@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ACTIVITY_KINDS, addDays, contextFor, describe, timeZoneOf, type Condition } from '../../../shared/layout.ts';
 import { activityOf, activityRows, recordingSince, type ActivityKind, type ActivityRow } from '../../../shared/activity.ts';
-import { S, columnMeta, layoutNow, openDrawer, sectionCards, useStore } from '../store.ts';
+  import { S, columnMeta, isNarrowed, layoutNow, openDrawer, sectionCards, useStore } from '../store.ts';
 import { N, markRead, openNotif } from '../notifications.tsx';
 import { Avatar, cx, fullDate, ICONS, shortRef, StatusIcon } from '../lib/util.tsx';
 import { Empty, Section, type Base } from './Sections.tsx';
@@ -24,7 +24,7 @@ export function ActivityPart(p: Base & { kinds: ActivityKind[]; bots: boolean; w
   const cards = S.board?.cards || [];
   const shown = new Set(sectionCards({ when, sort: 'board', follow: p.follow }).map((c: any) => c.id));
   // What is on no card, or on one finished a while ago, shows only while nothing is narrowed down.
-  const narrowed = when.length > 0 || (p.follow && !!(S.search.trim() || S.severity !== 'all' || S.focus || S.pick));
+  const narrowed = when.length > 0 || (p.follow && isNarrowed());
   const hidden = new Set(cards.filter((c: any) => c.hidden || c.view?.hidden).map((c: any) => c.id));
   const kinds = ACTIVITY_KINDS.filter((k) => (p.kinds || ACTIVITY_KINDS).includes(k));
   const events = activityOf({ notifs: N.data?.items || [], history: S.history || { cards: {} }, cards, gitlab: S.board?.gitlab || '', bots: p.bots, now })

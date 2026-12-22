@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { describe, sourcesOf, type Condition } from '../../../shared/layout.ts';
 import { waitingOn, type Mention, type WaitItem } from '../../../shared/waiting.ts';
-import { S, layoutNow, openDrawer, sectionCards, useStore } from '../store.ts';
+import { S, isNarrowed, layoutNow, openDrawer, sectionCards, useStore } from '../store.ts';
 import { ago, Avatar, cx, fullDate, shortRef } from '../lib/util.tsx';
 import { Empty, Section, type Base } from './Sections.tsx';
 
@@ -24,7 +24,7 @@ export function WaitingOnPart(p: Base & { mode: string; when: Condition[]; follo
   const others = p.mode !== 'me';
   const cards = sectionCards({ when, sort: 'board', follow: p.follow });
   // Mentions on things that aren't on the board have no card to check, so they show only while nothing is narrowed down.
-  const narrowed = when.length > 0 || (p.follow && !!(S.search.trim() || S.severity !== 'all' || S.focus || S.pick));
+  const narrowed = when.length > 0 || (p.follow && isNarrowed());
   const shown = new Set(cards.map((c: any) => c.id));
   const hidden = new Set((S.board?.cards || []).filter((c: any) => c.hidden || c.view?.hidden).map((c: any) => c.id));
   // Mentions can arrive before the board does, so their cards are looked up here.

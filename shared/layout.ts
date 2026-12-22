@@ -365,6 +365,7 @@ export const COMPONENTS: Record<string, ComponentSpec> = {
   SyncButton: button('Sync button', 'Shows when the board last synced, and syncs now.', 'Sync'),
   Search: { name: 'Search', about: 'Filters cards by what you type.', kind: 'filter', props: { placeholder: { kind: 'text', max: 60, fallback: 'Filter by title, #iid, !iid, project…  ( / )' } } },
   SeverityFilter: { name: 'Severity filter', about: 'Shows only cards with a severity.', kind: 'filter', props: {} },
+  PriorityFilter: { name: 'Priority filter', about: 'Shows only cards with the P label you pick: P1, P2 and so on.', kind: 'filter', props: {} },
   SortSelect: { name: 'Sort', about: 'Changes the order of cards.', kind: 'filter', props: {} },
   DoneToggle: { name: 'Show done', about: 'Shows or hides finished cards.', kind: 'filter', props: { label: label('Done') } },
   HiddenToggle: { name: 'Show hidden', about: 'Shows or hides cards you hid.', kind: 'filter', props: { label: label('Hidden') } },
@@ -724,6 +725,12 @@ export type CardLike = {
   issues?: { project?: string; state?: string; milestone?: string | null; dueDate?: string | null }[];
   mrs?: { project?: string; state?: string; pipeline?: { status?: string } | null }[];
 };
+// want: 'all', 'none' (no P label) or a label such as P2.
+export const hasPriority = (card: Pick<CardLike, 'priority'>, want: string): boolean => want === 'all' || (want === 'none' ? !card.priority : card.priority === want);
+// The P labels to choose from, most urgent first. The picked one stays, even when no card has it any more.
+export const prioritiesIn = (cards: (Pick<CardLike, 'priority'> & { backlog?: boolean })[], picked: string): string[] =>
+  [...new Set([...cards.filter((c) => !c.backlog).map((c) => c.priority), picked])].filter((p): p is string => !!p && p !== 'all' && p !== 'none').sort();
+
 export function matches(card: CardLike, c: Condition, ctx: MatchContext = contextFor(null)): boolean {
   const want = c.value.toLowerCase();
   const has = (list: unknown[]) => list.some((x) => (c.op === 'is' ? String(x).toLowerCase() === want : String(x).toLowerCase().includes(want)));
@@ -894,7 +901,7 @@ const topBar = (): Node => n('Header', {
     n('Group', { direction: 'row', gap: 'tight', align: 'center', justify: 'end', items: ['NotificationsButton', 'MentionsButton', 'BacklogButton', 'ReviewListButton', 'TrackButton', 'MenuButton', 'SyncButton'].map((t) => n(t, { showLabel: true })) }),
   ],
 });
-const filterBar = (): Node => n('FilterBar', { items: [n('Search'), n('SeverityFilter'), n('SortSelect'), n('DoneToggle', { label: 'Done' }), n('HiddenToggle', { label: 'Hidden' })] });
+const filterBar = (): Node => n('FilterBar', { items: [n('Search'), n('SeverityFilter'), n('PriorityFilter'), n('SortSelect'), n('DoneToggle', { label: 'Done' }), n('HiddenToggle', { label: 'Hidden' })] });
 const board = (st: Style = {}): Node => n('Board', { tabs: true, card: cardParts(null), sources: sources(null), rules: [], columns: defaultColumns(), style: { height: 'screen', ...st } });
 const urgent = (): Node => n('Urgent', { title: 'Urgent', color: DEFAULT_COLORS.urgent, phoneTop: true });
 const main = (items: Node[]): Node => n('Group', { direction: 'column', gap: 'normal', items, style: { padding: 'normal' } });

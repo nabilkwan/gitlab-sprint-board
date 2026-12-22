@@ -22,7 +22,7 @@ const RENDER: Record<string, ComponentType<any>> = {
   Group: Top.GroupPart, PageMenu: B.PageMenuPart, Header: Top.HeaderPart, FilterBar: Top.FilterBarPart, Brand: Top.BrandPart, Stats: Top.StatsPart,
   NotificationsButton: Top.NotificationsButtonPart, MentionsButton: Top.MentionsButtonPart, BacklogButton: Top.BacklogButtonPart,
   ReviewListButton: Top.ReviewListButtonPart, TrackButton: Top.TrackButtonPart, MenuButton: Top.MenuButtonPart, SyncButton: Top.SyncButtonPart,
-  Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
+  Search: Top.SearchPart, SeverityFilter: Top.SeverityFilterPart, PriorityFilter: Top.PriorityFilterPart, SortSelect: Top.SortSelectPart, DoneToggle: Top.DoneTogglePart, HiddenToggle: Top.HiddenTogglePart,
   Board: BoardPart, BoardView: BoardViewPart, Column: ColumnPart, Urgent: UrgentPart,
   Counters: Sec.CountersPart, Notifications: Sec.NotificationsPart, Mentions: Sec.MentionsPart, ReviewList: Sec.ReviewListPart,
   Pipelines: Sec.PipelinesPart, DueSoon: Sec.DueSoonPart, CardList: Sec.CardListPart, Counter: Sec.CounterPart, Chart: ChartPart, DueTimeline: DueTimelinePart, WaitingOn: WaitingOnPart, Pinned: PinnedPart, ProjectPipelines: ProjectPipelinesPart, Activity: ActivityPart, Notes: Sec.NotesPart, Links: Sec.LinksPart,

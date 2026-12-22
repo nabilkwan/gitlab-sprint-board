@@ -35,6 +35,7 @@ let nextIid = 100;
 
 // Set from the item's number, so the random data, and every other screenshot, stays the same.
 const MILESTONES = ['Sprint 12', 'Sprint 12', 'Sprint 13'];
+const PRIORITIES = ['P2', 'P1', 'P2', null, 'P3'];
 
 function makeIssue(project, pid, title, extra = {}) {
   const iid = nextIid++;
@@ -82,7 +83,7 @@ function makeCard(column, { long = false, due = null, severity = null, backlog =
     id: `i:${issue.ref}`, title, issues: [issue], mrs, branches: column === 'notStarted' ? [] : [{ name: `${issue.iid}-work` }],
     auto: column, column, reason: column === 'urgent' ? `Severity ${severity}` : REASONS[column], manual: false, done: backlog, cancelled: false,
     standaloneMR: false, split: false, approvedAt: mrs[0]?.approvedAt || null, drafts: [], labels,
-    roles: { assigned: true, wrote: false, reviewing: false, approved: false }, priority: null,
+    roles: { assigned: true, wrote: false, reviewing: false, approved: false }, priority: PRIORITIES[issue.iid % 5],
     severity: severity ? `Severity::${severity}` : null, severityLevel: severity || 0, attention: 0, updatedAt, mentionedMRs: [], hidden: false, backlog,
   };
 }
@@ -293,6 +294,8 @@ const SHOTS = [
   { name: 'design-sand', title: 'Sand design', layout: designLayout('sand'), size: DESKTOP },
   { name: 'font-size', title: 'Largest font size', layout: designLayout('midnight', 'largest'), size: DESKTOP },
   { name: 'font-size-phone', title: 'Largest font size on a phone', layout: designLayout('midnight', 'largest'), size: PHONE, phone: true },
+  { name: 'priority', title: 'Only P1 cards', template: 'classic', size: DESKTOP, open: (p) => p.selectOption('.part-PriorityFilter select', 'P1') },
+  { name: 'priority-phone', title: 'Only P1 cards, on a phone', template: 'classic', size: PHONE, phone: true, open: async (p) => { await p.click('.filters-btn'); await p.selectOption('.part-PriorityFilter select', 'P1'); } },
   { name: 'outage', title: "GitLab isn't answering", template: 'classic', size: DESKTOP, outage: true },
   { name: 'outage-phone', title: "GitLab isn't answering, on a phone", template: 'classic', size: PHONE, phone: true, outage: true },
 ];

@@ -202,7 +202,15 @@ async function boardWith(t, { releases, discussions = {} }) {
     board.handleApi({ method: 'GET', headers: { host: 'board.test' }, on() {} }, r, new URL('/api/board', 'http://board.test')).catch(reject);
   });
   assert.equal(res.status, 200);
-  return res.data;
+  return { ...res.data, call: (path) => get(board, path) };
+}
+function get(board, path) {
+  return new Promise((resolve, reject) => {
+    let status = 0;
+    let out = '';
+    const r = { headersSent: false, writeHead: (st) => { status = st; r.headersSent = true; }, write: (x) => { out += x; }, end: (x) => { if (x) out += x; resolve({ status, data: JSON.parse(out || 'null') }); }, setHeader() {} };
+    board.handleApi({ method: 'GET', headers: { host: 'board.test' }, on() {} }, r, new URL(path, 'http://board.test')).catch(reject);
+  });
 }
 const release = (iid, gitlabUrl, extra = {}) => ({
   id: 7000 + iid, iid, project_id: 8, title: `Release Api 2026121${iid}`, state: 'opened', author: { username: 'deploy-bot' }, assignees: [], reviewers: [],
@@ -251,4 +259,29 @@ test('the backlog takes finished releases after the days set on the first Releas
   assert.equal(L.releaseDays(site([{ type: 'Releases', props: { id: 'r', style: {}, days: 3 } }])), 3);
   const other = [{ id: 'p', name: 'Ship', slug: 'ship', icon: 'folder', page: { root: { props: {} }, content: [{ type: 'Releases', props: { id: 'r2', style: {}, days: 2 } }] } }];
   assert.equal(L.releaseDays(site([], other)), 2);
+});
+
+test('comments on a release are in your notifications, opening the release', async (t) => {
+  const url = await urlOf(t);
+  const at = new Date(Date.now() - 3600e3).toISOString();
+  const ask = { id: 'd1', notes: [{ id: 21, body: '@alice the upload in !5 fails on UAT', system: false, resolvable: true, resolved: false, created_at: at, author: { username: 'lead', name: 'Lead' } }] };
+  const data = await boardWith(t, { releases: [release(46, url)], discussions: { 46: [ask] } });
+  const res = await data.call('/api/notifications');
+  assert.equal(res.status, 200);
+  const hit = res.data.items.find((i) => i.target.ref === 'demo/api!46');
+  assert.ok(hit, 'the comment on the release is listed');
+  assert.equal(hit.actor.username, 'lead');
+  assert.equal(hit.cardId, 'm:demo/api!46');
+});
+
+// ---------- one danger scale for severity and priority ----------
+test('charts colour severity and P labels on the danger scale the pills use: 1 calm to 5 most urgent', () => {
+  assert.deepEqual(['1', '2', '3', '4', '5'].map((k) => L.dangerLevel({ by: 'severity', prefix: '' }, k)), [1, 2, 3, 4, 5]);
+  assert.deepEqual(['P4', 'P3', 'P2', 'P1', 'P0'].map((k) => L.dangerLevel({ by: 'label', prefix: 'P' }, k)), [1, 2, 3, 4, 5]);
+  assert.equal(L.dangerLevel({ by: 'label', prefix: 'p' }, 'P1'), 4);
+  // Other labels, projects and "no label" keep the chart's own colours.
+  assert.equal(L.dangerLevel({ by: 'label', prefix: 'Type::' }, 'Type::bug'), 0);
+  assert.equal(L.dangerLevel({ by: 'label', prefix: 'P' }, 'Platform'), 0);
+  assert.equal(L.dangerLevel({ by: 'project', prefix: '' }, 'demo/P1'), 0);
+  assert.equal(L.dangerLevel({ by: 'severity', prefix: '' }, ''), 0);
 });

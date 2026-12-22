@@ -1236,8 +1236,10 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
     if (!state.notifSeenAt) { state.notifSeenAt = new Date().toISOString(); saveState(); }
     const [board, todos] = await Promise.all([getBoard(false), getTodos(force)]);
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    // Releases are beside the board, not on it, but what happens on them is news too.
+    const cards = [...board.cards, ...(board.releases || [])];
     const where = new Map();
-    for (const c of board.cards) {
+    for (const c of cards) {
       for (const i of c.issues) where.set(i.ref, { cardId: c.id, issueKey: i.key });
       for (const m of c.mrs) where.set(m.ref, { cardId: c.id, mrKey: m.key });
     }
@@ -1261,7 +1263,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       items.push({ id: `n:${n.id}`, kind: 'comment', text: 'commented on', at: n.at, actor: { username: n.by, name: n.name }, bot: false, target, excerpt: n.excerpt, ...loc });
     };
     const seenNotes = new Set();
-    for (const c of board.cards) {
+    for (const c of cards) {
       for (const m of c.mrs) for (const n of m.othersNotes || []) {
         if (seenNotes.has(n.id)) continue;
         seenNotes.add(n.id);
@@ -1279,7 +1281,7 @@ function createBoard({ config: CONFIG, token: TOKEN, auth = () => ({ 'PRIVATE-TO
       seenNotes.add(id);
       items.push({ id, kind: e.kind, text: e.text, at: e.at, actor: { username: e.by, name: e.name }, bot: e.bot, target, excerpt: e.excerpt, ...loc });
     };
-    for (const c of board.cards) {
+    for (const c of cards) {
       for (const m of c.mrs) {
         const loc = { cardId: c.id, mrKey: m.key };
         for (const e of m.othersEvents || []) pushEvent(e, { ref: m.ref, kind: 'mr', title: m.title, url: typeof e.id === 'number' ? `${m.url}#note_${e.id}` : m.url }, loc);

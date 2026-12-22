@@ -856,6 +856,12 @@ export function groupOf(card: CardLike, layout: Layout, { by, prefix }: GroupBy,
     default: return '';
   }
 }
+// Severity and P labels share one danger scale, 1 (calm) to 5 (most urgent), as their pills do; 0 is any other group.
+export function dangerLevel({ by, prefix }: GroupBy, key: string): number {
+  if (by === 'severity') return /^[1-5]$/.test(key) ? Number(key) : 0;
+  const p = by === 'label' && /^p$/i.test(prefix) ? key.match(/^P([0-4])$/) : null;
+  return p ? 5 - Number(p[1]) : 0;
+}
 export const inGroup = (card: CardLike, layout: Layout, g: CardGroup): boolean => g.keys.includes(groupOf(card, layout, g));
 // Counts cards per group. all decides which groups there are and their order, so filtering cards down only changes the counts.
 export function groupCards<T extends CardLike>(cards: T[], layout: Layout, { max, sort, what, ...g }: GroupBy & { what: string; max: number; sort: 'size' | 'name' }, all: T[] = cards): Group[] {

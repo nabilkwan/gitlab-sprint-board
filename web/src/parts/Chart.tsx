@@ -1,6 +1,6 @@
 // A chart of the cards on the board right now, as bars or a donut. Drawn here, so the page loads no chart library.
 import { useState, type CSSProperties } from 'react';
-import { describe, groupCards, type CardGroup, type Condition, type Group } from '../../../shared/layout.ts';
+import { dangerLevel, describe, groupCards, type CardGroup, type Condition, type Group } from '../../../shared/layout.ts';
 import { S, columnMeta, layoutNow, pickCards, sectionCards, useStore } from '../store.ts';
 import { cx, shortProject } from '../lib/util.tsx';
 import { COUNTED, Empty, Section, type Base } from './Sections.tsx';
@@ -23,13 +23,15 @@ function nameOf(g: Group, p: ChartProps): string {
   if (p.groupBy === 'project') return shortProject(g.key);
   return p.groupBy === 'label' ? g.key.slice(p.prefix.length) || g.key : g.key;
 }
-// Columns keep their own colours. Otherwise bars share one colour, since their names tell them apart, and a donut gets one each.
+// Columns keep their own colours, and severity and P labels go from calm to red like their pills. Otherwise bars
+// share one colour, since their names tell them apart, and a donut gets one each.
 function colourOf(g: Group, i: number, p: ChartProps): string {
   if (p.groupBy === 'column') return columnMeta()[g.key]?.color || 'var(--series-other)';
   if (g.other) return 'var(--series-other)';
   if (!g.key) return 'var(--series-none)';
-  if (p.look !== 'donut') return 'var(--series-1)';
-  return p.groupBy === 'severity' ? `var(--severity-${g.key})` : `var(--series-${i + 1})`;
+  const danger = dangerLevel({ by: p.groupBy, prefix: p.prefix }, g.key);
+  if (danger) return `var(--danger-${danger})`;
+  return p.look !== 'donut' ? 'var(--series-1)' : `var(--series-${i + 1})`;
 }
 
 const R = 50;

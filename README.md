@@ -103,7 +103,7 @@ On **WSL**, the board starts once WSL is running (open a WSL window after starti
 | **Bell** (`N`) | Notifications, grouped per MR/work item. Sound, desktop and "Send test in 10s" are in the panel. |
 | **Mentions** (`M`) | Your GitLab to-dos for @mentions and direct replies. |
 | **Backlog** (`B`) | Cards approved more than `backlogDays` ago (finished releases after `releaseBacklogDays`), and cancelled (closed without merging) ones. Search it by title, `#iid`, `!iid`, project, label or status. |
-| **Review list** (`L`) | MRs per column with their work item numbers and links; **Copy as list** gives a markdown list. |
+| **Review list** (`L`) | MRs per column with their work item numbers and links; **Copy as list** gives `MR !n: link` and `Task #n: link` lines, one pair per row. |
 | **+ Track** | Add a work item or MR that isn't assigned to you (a link, or `group/project#123` / `group/project!45`). |
 | **Sync** (`R`) | Re-read GitLab now; every open tab updates. A green dot means live updates are connected. |
 | **Search** (`/`) | Filter by title, `#iid`, `!iid`, project. |

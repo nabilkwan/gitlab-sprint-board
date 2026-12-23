@@ -961,14 +961,12 @@ function renderList() {
 }
 
 function listAsText() {
-  const lines = [`${COLUMN_META[ui.listCol].title} (${new Date().toLocaleDateString()})`, ''];
-  for (const { card, mr } of listRows(ui.listCol)) {
-    const wi = card.issues.length ? card.issues.map((i) => `${shortRef(i.ref)} ${i.url}`).join(', ') : 'no work item';
-    lines.push(`- ${card.title}`);
-    lines.push(`  - Work item: ${wi}`);
-    lines.push(`  - MR: ${mr ? `${shortRef(mr.ref)} ${mr.url}${mr.isTest ? ' (test)' : ''}` : 'none'}`);
-  }
-  return lines.join('\n');
+  const kind = (t) => (t ? t[0].toUpperCase() + t.slice(1) : 'Issue');
+  const num = (ref) => ref.match(/[#!]\d+$/)?.[0] || ref;
+  return listRows(ui.listCol).map(({ card, mr }) => [
+    ...(mr ? [`MR ${num(mr.ref)}: ${mr.url}${mr.isTest ? ' (test)' : ''}`] : []),
+    ...card.issues.map((i) => `${kind(i.type)} ${num(i.ref)}: ${i.url}`),
+  ].join('\n')).join('\n\n');
 }
 
 async function copyText(text) {

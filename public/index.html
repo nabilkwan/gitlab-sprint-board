@@ -68,6 +68,10 @@
       <option value="2">Severity 2+ · Medium</option>
       <option value="none">No severity label</option>
     </select>
+    <select id="priorityFilter" class="tb-select" title="Filter by priority label">
+      <option value="all">All priorities</option>
+      <option value="none">No priority label</option>
+    </select>
     <select id="sortBy" class="tb-select" title="Sort cards inside each column">
       <option value="activity">Sort: needs attention</option>
       <option value="severity">Sort: severity (high first)</option>
@@ -108,7 +112,7 @@
     <div id="listBody" class="list-body"></div>
     <div class="dialog-actions">
       <span class="muted" id="listCount" style="margin-right:auto;font-size:12.5px"></span>
-      <button class="btn" type="button" id="listCopyMd" title="Markdown list for GitLab, chat or notes">Copy as list</button>
+      <button class="btn" type="button" id="listCopyMd" title="MR and work item links, one pair per row">Copy as list</button>
       <button class="btn" type="button" id="listClose">Close</button>
     </div>
   </dialog>
@@ -117,6 +121,13 @@
     <div class="list-head">
       <h3>Backlog</h3>
       <span class="muted" id="backlogNote" style="font-size:12.5px"></span>
+    </div>
+    <div class="list-search">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="backlogSearch" type="search" placeholder="Search the backlog: title, #iid, !iid, project, label…" autocomplete="off" aria-label="Search the backlog">
+      </label>
+      <span class="muted" id="backlogCount"></span>
     </div>
     <div id="backlogBody" class="list-body"></div>
     <div class="dialog-actions"><button class="btn" type="button" data-close-dialog>Close</button></div>

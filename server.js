@@ -10,6 +10,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = __dirname;
+const Release = require('./release');
 const CONFIG = (() => {
   const file = path.join(ROOT, 'config.json');
   if (!fs.existsSync(file)) {
@@ -42,7 +43,7 @@ function readToken() {
 // ---------- persistent UI state (manual moves, splits, tracked items, last-seen comments) ----------
 
 function loadState() {
-  const base = { columns: {}, splitMRs: [], splitIssues: [], trackedIssues: [], trackedMRs: [], hidden: [], seen: {} };
+  const base = { columns: {}, splitMRs: [], splitIssues: [], trackedIssues: [], trackedMRs: [], hidden: [], unpinned: [], seen: {} };
   try { return { ...base, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; } catch { return base; }
 }
 let state = loadState();
@@ -360,11 +361,7 @@ function labelChanges(events) {
   })).slice(-20);
 }
 
-// Backlog: approved for longer than backlogDays, or cancelled (closed without merging) unless moved back by hand.
-function inBacklog(c) {
-  if (c.cancelled && !c.manual) return true;
-  return c.column === 'approved' && !!c.approvedAt && Date.now() - new Date(c.approvedAt).getTime() > CONFIG.backlogDays * 864e5;
-}
+const inBacklog = (c) => Release.inBacklog(c, CONFIG);
 
 async function buildBoard() {
   const t0 = Date.now();
@@ -441,6 +438,7 @@ async function buildBoard() {
     } else {
       mrs.set(mrKey(stub), classifyMR(d.mr, d.discussions, d.approvals));
     }
+    mrs.get(mrKey(stub)).isRelease = Release.isRelease(stub);
   });
 
   // An MR is a member of a work item when it closes it. If it closes none of the work items on the board
@@ -454,7 +452,8 @@ async function buildBoard() {
     const mentions = [];
     for (const mk of issueMRs.get(ik) || []) {
       const m = mrs.get(mk);
-      if (!m) continue;
+      // A release names the work items it must ship with, so GitLab relates it to them; it gets its own card instead.
+      if (!m || m.isRelease) continue;
       const homesOnBoard = m.homeRefs.filter((r) => knownRefs.has(r));
       const closesThis = homesOnBoard.includes(i.references.full);
       const finishedAt = m.mergedAt || m.closedAt;
@@ -508,6 +507,8 @@ async function buildBoard() {
     if (m) cards.push(await makeCard({ issues: [], mrList: [m], standaloneMR: true, split: splitMRs.has(mk) }));
   }
 
+  cards.push(...(await releaseCards(mrs, since, cards)));
+
   // Apply manual column moves; a move expires once the automatic status changes.
   let stateDirty = false;
   for (const c of cards) {
@@ -515,17 +516,67 @@ async function buildBoard() {
     if (o && o.auto !== c.auto) { delete state.columns[c.id]; stateDirty = true; }
     else if (o) { c.column = o.column; c.manual = true; }
     c.hidden = state.hidden.includes(c.id);
+    if (c.release) c.pinned = !state.unpinned.includes(c.id);
     c.backlog = inBacklog(c);
   }
   if (stateDirty) saveState();
 
   cards.sort((a, b) => (b.attention - a.attention) || b.updatedAt.localeCompare(a.updatedAt));
   return {
-    generatedAt: new Date().toISOString(), tookMs: Date.now() - t0, me: CONFIG.me, gitlab: WEB, columns: LANES, backlogDays: CONFIG.backlogDays,
+    generatedAt: new Date().toISOString(), tookMs: Date.now() - t0, me: CONFIG.me, gitlab: WEB, columns: LANES, backlogDays: CONFIG.backlogDays, releaseBacklogDays: CONFIG.releaseBacklogDays ?? 1,
     // Page settings: short project names, the drafts folder shown in labels, and the optional "Validate" prompt.
     ui: { shortNames: CONFIG.shortNames || [], draftsDir: CONFIG.draftsDir || '~/mr-drafts', validateCommand: CONFIG.validateCommand || null },
     cards,
   };
+}
+
+// ---------- releases: one MR that ships many people's MRs, yours among them ----------
+// Found in the projects your MRs are in. Each becomes a card, and your MR cards link to the releases they are in.
+async function releaseCards(mrs, since, cards) {
+  const mine = [...mrs.values()].filter((m) => !m.isRelease);
+  const byRef = new Map(mine.map((m) => [m.ref, m]));
+  const boardRefs = new Set(byRef.keys());
+  const projects = [...new Set(mine.filter((m) => !m.isTest).map((m) => m.projectId))];
+  const lists = await pool(projects, 4, (pid) => glAll(`/projects/${pid}/merge_requests?state=all&updated_after=${enc(since)}&search=Release&in=title&order_by=updated_at`, 1));
+  const found = [];
+  for (const list of lists) {
+    for (const r of Array.isArray(list) ? list : []) {
+      if (!Release.isRelease(r) || cards.some((c) => c.mrs.some((m) => m.key === mrKey(r)))) continue;
+      const items = Release.releaseItems(r.description, WEB);
+      const yours = Release.mineIn(items, CONFIG.me, boardRefs);
+      if (yours.length) found.push({ stub: r, items, yours });
+    }
+  }
+  const details = await pool(found, 4, ({ stub }) => (stub.state !== 'opened' ? { mr: stub, discussions: [] }
+    : memo(`mr:${mrKey(stub)}`, stub.updated_at, async () => {
+      const [mr, discussions] = await Promise.all([
+        gl(`/projects/${stub.project_id}/merge_requests/${stub.iid}`),
+        glAll(`/projects/${stub.project_id}/merge_requests/${stub.iid}/discussions`, 5),
+      ]);
+      return { mr, discussions, approvals: null };
+    }, (v) => !v.mr.head_pipeline || PIPELINE_DONE.has(v.mr.head_pipeline.status))));
+  const cardOf = new Map(cards.flatMap((c) => c.mrs.map((m) => [m.ref, c])));
+  const out = [];
+  for (let i = 0; i < found.length; i++) {
+    const d = details[i];
+    if (!d || d.__error) continue;
+    const { items, yours } = found[i];
+    const m = classifyMR(d.mr, d.discussions, null);
+    const mentions = Release.openMentions(d.discussions, CONFIG.me, isBot);
+    const status = Release.releaseStatus({ state: m.state, mentions, labels: d.mr.labels, mine: yours.length, total: items.length, unresolved: m.unresolved });
+    // The release's own status replaces the review rules for normal MRs, which would read its many comments as review.
+    Object.assign(m, { auto: status.auto, reason: status.reason, urgent: status.urgent, urgentReason: status.urgent ? status.reason : null, needsYou: false });
+    const card = await makeCard({ issues: [], mrList: [m], standaloneMR: true });
+    const link = (it) => ({ ref: it.ref, url: it.url, iid: it.iid, title: byRef.get(it.ref)?.title || null, state: byRef.get(it.ref)?.state || null, cardId: cardOf.get(it.ref)?.id || null });
+    card.release = { yours: yours.map(link), total: items.length, stage: (d.mr.labels || []).find((l) => /^DO::/.test(l))?.slice(4) || null, mentions };
+    if (status.urgent) card.reason = status.reason;
+    out.push(card);
+    for (const it of yours) {
+      const c = cardOf.get(it.ref);
+      if (c) (c.releases ||= []).push({ ref: m.ref, url: m.url, iid: m.iid, title: m.title, state: m.state, cardId: card.id, about: it.ref });
+    }
+  }
+  return out;
 }
 
 function issueRefByKey(issues, key) { return issues.get(key)?.references.full; }
@@ -1174,6 +1225,10 @@ async function handleApi(req, res, url) {
       invalidate();
       break;
     }
+    case '/api/pin':
+      state.unpinned = toggleIn(state.unpinned, String(b.cardId), !b.on);
+      if (boardCache) for (const c of boardCache.data.cards) if (c.id === b.cardId && c.release) c.pinned = !!b.on;
+      break;
     case '/api/hide':
       state.hidden = toggleIn(state.hidden, String(b.cardId), !!b.on);
       if (boardCache) for (const c of boardCache.data.cards) if (c.id === b.cardId) c.hidden = !!b.on;

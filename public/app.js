@@ -13,7 +13,7 @@ const RETRY_MS = [5000, 15000, 30000, 60000];
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const els = {
-  severity: document.querySelector('#severityFilter'), sort: document.querySelector('#sortBy'),
+  severity: document.querySelector('#severityFilter'), priority: $('#priorityFilter'), sort: document.querySelector('#sortBy'),
   board: $('#board'), stats: $('#stats'), search: $('#search'), showDone: $('#showDone'), showHidden: $('#showHidden'),
   refresh: $('#refreshBtn'), syncLabel: $('#syncLabel'), drawer: $('#drawer'), scrim: $('#scrim'),
   trackBtn: $('#trackBtn'), trackDialog: $('#trackDialog'), trackForm: $('#trackForm'), trackInput: $('#trackInput'),
@@ -24,6 +24,7 @@ const ui = {
   board: null,
   loading: false,
   focus: null, // 'needs' | 'failed' | 'new'
+  priority: localStorage.getItem('priority') || 'all', // 'all' | 'none' | 'P0', 'P1'…
   openCardId: null,
   openMrKey: null,
   mrTab: 'comments',
@@ -175,19 +176,32 @@ const SORTS = {
 };
 function prioNum(c) { return c.priority ? Number(c.priority.slice(1)) : 9; }
 
+// The P labels on the board, most urgent first. The picked one stays, even when no card has it any more.
+function renderPriorities() {
+  const found = [...new Set([...ui.board.cards.filter((c) => !c.backlog).map((c) => c.priority), ui.priority])].filter((p) => /^P\d$/.test(p)).sort();
+  const html = h`<option value="all">All priorities</option>${raw(found.map((p) => h`<option value="${p}">Priority ${p}</option>`).join(''))}<option value="none">No priority label</option>`;
+  if (els.priority.dataset.found !== found.join()) { els.priority.innerHTML = html; els.priority.dataset.found = found.join(); }
+  els.priority.value = ui.priority;
+}
+
 function matchesFilters(card) {
   if (card.backlog) return false;
   const sev = els.severity.value;
   if (sev === 'none' && card.severityLevel) return false;
   if (sev !== 'all' && sev !== 'none' && (card.severityLevel || 0) < Number(sev)) return false;
+  if (ui.priority === 'none' ? card.priority : ui.priority !== 'all' && card.priority !== ui.priority) return false;
   if (!els.showDone.checked && card.done) return false;
   if (!els.showHidden.checked && card.hidden) return false;
   if (ui.focus === 'needs' && !liveMRs(card).some((m) => m.needsYou)) return false;
   if (ui.focus === 'failed' && !liveMRs(card).some((m) => m.pipeline?.status === 'failed')) return false;
   if (ui.focus === 'new' && !liveMRs(card).some((m) => m.newComments > 0)) return false;
-  const q = els.search.value.trim().toLowerCase();
+  return matchesText(card, els.search.value);
+}
+// Every word typed must appear in the card's title, refs, labels, MR titles, branches or reviewers.
+function matchesText(card, query, extra = []) {
+  const q = query.trim().toLowerCase();
   if (!q) return true;
-  const hay = [card.title, ...card.issues.flatMap((i) => [i.ref, shortRef(i.ref), `#${i.iid}`, i.title, ...i.labels]),
+  const hay = [card.title, ...extra, ...card.issues.flatMap((i) => [i.ref, shortRef(i.ref), `#${i.iid}`, i.title, ...i.labels]),
     ...card.mrs.flatMap((m) => [m.ref, shortRef(m.ref), `!${m.iid}`, m.title, m.sourceBranch, ...m.reviewers])].join(' ').toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
@@ -213,8 +227,11 @@ function renderStats() {
 function renderBoard() {
   if (!ui.board) return;
   renderStats();
+  renderPriorities();
   const byCol = Object.fromEntries([...ui.board.columns, 'urgent'].map((c) => [c, []]));
-  for (const c of [...ui.board.cards].sort(SORTS[els.sort.value] || SORTS.activity)) if (matchesFilters(c)) byCol[c.column]?.push(c);
+  const sorted = [...ui.board.cards].sort(SORTS[els.sort.value] || SORTS.activity);
+  // Pinned releases stay on top of their column whatever the sort.
+  for (const c of [...sorted.filter((x) => x.pinned), ...sorted.filter((x) => !x.pinned)]) if (matchesFilters(c)) byCol[c.column]?.push(c);
   renderBadges();
 
   const urgent = byCol.urgent;
@@ -250,9 +267,10 @@ function renderCard(card) {
   const live = liveMRs(card);
   const needs = live.some((m) => m.needsYou);
   const fresh = live.reduce((n, m) => n + m.newComments, 0);
-  const refs = card.issues.length
-    ? card.issues.map((i) => h`<span class="ref ${i.state === 'closed' ? 'closed' : ''}" title="${i.ref}">${shortRef(i.ref)}</span>`).join('')
-    : h`<span class="ref" title="MR not linked to a work item">no work item</span>`;
+  const refs = card.release ? h`<span class="pill release" title="A release MR that ships ${card.release.total} MRs, ${card.release.yours.length} of them yours">${raw(card.pinned ? ICONS.pin : '')}Release</span>`
+    : card.issues.length
+      ? card.issues.map((i) => h`<span class="ref ${i.state === 'closed' ? 'closed' : ''}" title="${i.ref}">${shortRef(i.ref)}</span>`).join('')
+      : h`<span class="ref" title="MR not linked to a work item">no work item</span>`;
   const prio = (card.severityLevel ? h`<span class="pill sev sev${card.severityLevel}" title="Severity ${card.severityLevel} - ${card.severity}">S${card.severityLevel} ${card.severity}</span>` : '')
     + (card.priority ? h`<span class="pill ${card.priority.toLowerCase()}">${card.priority}</span>` : '');
   const flags = [
@@ -289,14 +307,24 @@ function renderCard(card) {
   const lastHtml = urgentMr ? '' : last && (needs || fresh) ? h`<div class="card-last"><span><b>${last.by}</b> on !${last.mr.iid}: ${last.excerpt}</span></div>` : '';
 
   return h`
-    <article class="card ${card.done ? 'is-done' : ''} ${card.hidden ? 'is-hidden' : ''} ${needs ? 'attn' : ''}"
+    <article class="card ${card.done ? 'is-done' : ''} ${card.release ? 'is-release' : ''} ${card.hidden ? 'is-hidden' : ''} ${needs ? 'attn' : ''}"
       draggable="true" tabindex="0" data-card="${card.id}" style="--col: var(--c-${card.column})">
       <div class="card-top">${raw(refs)}${raw(prio)}<span class="card-flags">${raw(flags)}</span></div>
       <div class="card-title">${card.title}</div>
       ${raw(mrRows ? `<div class="card-mrs">${mrRows}</div>` : '')}
-      ${raw(urgentHtml)}${raw(lastHtml)}
+      ${raw(urgentHtml)}${raw(lastHtml)}${raw(releaseLinks(card))}
       <div class="card-foot"><span class="reason">${card.reason}</span><time title="${fullDate(card.updatedAt)}">${ago(card.updatedAt)}</time></div>
     </article>`;
+}
+
+// On a release: your MRs in it. On your own card: the releases its MRs are in. Each opens that card, or GitLab.
+function releaseLinks(card) {
+  const list = card.release ? card.release.yours : card.releases || [];
+  if (!list.length) return '';
+  const label = card.release ? 'Your MRs' : 'In release';
+  return h`<div class="card-links"><span class="muted">${label}</span>${raw(list.map((x) => (x.cardId && x.cardId !== card.id
+    ? h`<button type="button" class="link-chip" data-goto="${x.cardId}" title="${x.title || x.ref}">!${x.iid}</button>`
+    : h`<a class="link-chip" href="${x.url}" target="_blank" rel="noopener" title="${x.title || x.ref}">!${x.iid}</a>`)).join(''))}</div>`;
 }
 
 // ---------- drag & drop ----------
@@ -351,7 +379,9 @@ async function moveCard(cardId, column) {
 
 els.board.addEventListener('click', (e) => {
   const cardEl = e.target.closest('.card');
-  if (!cardEl) return;
+  if (!cardEl || e.target.closest('a')) return;
+  const goto = e.target.closest('[data-goto]');
+  if (goto) return openDrawer(goto.dataset.goto);
   const mrEl = e.target.closest('.mr-row');
   openDrawer(cardEl.dataset.card, mrEl?.dataset.mr);
 });
@@ -441,6 +471,10 @@ function renderDrawer(loadMr) {
       </span>
     </button>`).join('')).join('');
 
+  const releaseList = card.release ? card.release.yours : card.releases || [];
+  const releaseNav = releaseList.length ? h`<h4 title="${card.release ? 'Your MRs that this release ships' : 'Releases that ship this card\'s MRs'}">${card.release ? 'Your MRs in this release' : 'In releases'}</h4><div class="mentioned">${raw(releaseList.map((x) => (x.cardId && x.cardId !== card.id
+    ? h`<button type="button" class="rel-link" data-goto="${x.cardId}"><span class="mr-ref">!${x.iid}</span><span class="tt">${x.title || shortRef(x.ref)}</span></button>`
+    : h`<a href="${x.url}" target="_blank" rel="noopener"><span class="mr-ref">!${x.iid}</span><span class="tt">${x.title || shortRef(x.ref)}</span>${raw(ICONS.external)}</a>`)).join(''))}</div>` : '';
   const mentioned = (card.mentionedMRs || []).length ? h`<h4 title="These MRs mention this work item but close a different one">Mentioned in</h4><div class="mentioned">${raw(card.mentionedMRs.map((m) => h`
     <a href="${m.url}" target="_blank" rel="noopener" title="${m.title}">${raw(statusIcon(m.pipeline?.status))}<span class="mr-ref">${shortRef(m.ref)}</span><span class="tt">${m.title}</span></a>`).join(''))}</div>` : '';
 
@@ -450,18 +484,19 @@ function renderDrawer(loadMr) {
         <h2 class="dr-title">${card.title}</h2>
         <button class="btn btn-ghost dr-close" data-close title="Close (Esc)">${raw(ICONS.close)}</button>
       </div>
-      ${raw(issues ? `<div class="issue-list">${issues}</div>` : '<div class="muted" style="font-size:13px">This MR isn\'t linked to a work item you\'re assigned to.</div>')}
+      ${raw(issues ? `<div class="issue-list">${issues}</div>` : card.release ? h`<div class="muted" style="font-size:13px">A release that ships ${card.release.total} MRs, ${card.release.yours.length} of them yours${card.release.stage ? ` · ${card.release.stage}` : ''}. It moves to Urgent while someone has asked you about it in a comment.</div>` : '<div class="muted" style="font-size:13px">This MR isn\'t linked to a work item you\'re assigned to.</div>')}
       <div class="dr-controls">
         <span class="col-chip"><span class="status-dot" style="background:var(--col)"></span></span>
         <select class="col-select" data-move title="Move to column">${raw(options)}</select>
         ${raw(card.manual ? h`<button class="btn btn-sm" data-reset title="Let the board place it again">Reset to auto (${COLUMN_META[card.auto].title})</button>` : '')}
         <span class="reason">${card.reason}</span>
         <span class="spacer"></span>
+        ${raw(card.release ? h`<button class="btn btn-sm btn-ghost" data-pin="${card.pinned ? '0' : '1'}">${card.pinned ? 'Unpin from top' : 'Pin to top'}</button>` : '')}
         <button class="btn btn-sm btn-ghost" data-hide="${card.hidden ? '0' : '1'}">${card.hidden ? 'Unhide card' : 'Hide card'}</button>
       </div>
     </div>
     <div class="dr-body">
-      <nav class="mr-nav">${raw((nav || '<div class="muted" style="padding:10px;font-size:13px">No merge requests yet.</div>') + (navGroups.length ? '' : '<div class="muted" style="padding:4px 6px;font-size:12px">No merge requests yet.</div>') + mentioned)}</nav>
+      <nav class="mr-nav">${raw((nav || '<div class="muted" style="padding:10px;font-size:13px">No merge requests yet.</div>') + (navGroups.length ? '' : '<div class="muted" style="padding:4px 6px;font-size:12px">No merge requests yet.</div>') + releaseNav + mentioned)}</nav>
       <section class="mr-pane" id="mrPane">${raw(ui.openMrKey || ui.openIssueKey || ui.openDraft ? '' : renderNoMr(card))}</section>
     </div>`;
 
@@ -785,6 +820,14 @@ els.drawer.addEventListener('click', async (e) => {
   if (!t) return;
   const card = cardById(ui.openCardId);
   if (t.matches('[data-close]')) return closeDrawer();
+  if (t.dataset.goto) return openDrawer(t.dataset.goto);
+  if (t.dataset.pin && card) {
+    const on = t.dataset.pin === '1';
+    await api('/api/pin', { cardId: card.id, on });
+    card.pinned = on;
+    renderBoard(); renderDrawer(false);
+    return toast(on ? 'Release pinned to the top of its column' : 'Release unpinned: it sorts like other cards');
+  }
   if (t.dataset.openMr) {
     ui.openMrKey = t.dataset.openMr;
     ui.openIssueKey = null;
@@ -918,14 +961,12 @@ function renderList() {
 }
 
 function listAsText() {
-  const lines = [`${COLUMN_META[ui.listCol].title} (${new Date().toLocaleDateString()})`, ''];
-  for (const { card, mr } of listRows(ui.listCol)) {
-    const wi = card.issues.length ? card.issues.map((i) => `${shortRef(i.ref)} ${i.url}`).join(', ') : 'no work item';
-    lines.push(`- ${card.title}`);
-    lines.push(`  - Work item: ${wi}`);
-    lines.push(`  - MR: ${mr ? `${shortRef(mr.ref)} ${mr.url}${mr.isTest ? ' (test)' : ''}` : 'none'}`);
-  }
-  return lines.join('\n');
+  const kind = (t) => (t ? t[0].toUpperCase() + t.slice(1) : 'Issue');
+  const num = (ref) => ref.match(/[#!]\d+$/)?.[0] || ref;
+  return listRows(ui.listCol).map(({ card, mr }) => [
+    ...(mr ? [`MR ${num(mr.ref)}: ${mr.url}${mr.isTest ? ' (test)' : ''}`] : []),
+    ...card.issues.map((i) => `${kind(i.type)} ${num(i.ref)}: ${i.url}`),
+  ].join('\n')).join('\n\n');
 }
 
 async function copyText(text) {
@@ -958,7 +999,7 @@ listEls.copy.addEventListener('click', async () => {
 
 // ---------- backlog & mentions ----------
 
-const bl = { dialog: $('#backlogDialog'), body: $('#backlogBody'), note: $('#backlogNote'), badge: $('#backlogBadge') };
+const bl = { dialog: $('#backlogDialog'), body: $('#backlogBody'), note: $('#backlogNote'), badge: $('#backlogBadge'), search: $('#backlogSearch'), count: $('#backlogCount') };
 const mn = { dialog: $('#mentionsDialog'), body: $('#mentionsBody'), tabs: $('#mentionsTabs'), badge: $('#mentionsBadge'), data: null, tab: 'pending' };
 
 document.querySelectorAll('[data-close-dialog]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
@@ -973,19 +1014,26 @@ function renderBadges() {
 }
 
 function renderBacklog() {
-  const cards = ui.board.cards.filter((c) => c.backlog).sort((a, b) => (b.approvedAt || '').localeCompare(a.approvedAt || ''));
-  bl.note.textContent = `Approved or done more than ${ui.board.backlogDays} days ago, or closed without merging. Open one and pick another column to bring it back to the board.`;
-  if (!cards.length) { bl.body.innerHTML = '<div class="list-empty">Nothing in the backlog.</div>'; return; }
+  const all = ui.board.cards.filter((c) => c.backlog).sort((a, b) => (b.approvedAt || '').localeCompare(a.approvedAt || ''));
+  const cards = all.filter((c) => matchesText(c, bl.search.value, [c.reason]));
+  const day = (n) => `${n} day${n === 1 ? '' : 's'}`;
+  bl.note.textContent = `Approved or done more than ${day(ui.board.backlogDays)} ago (releases: ${day(ui.board.releaseBacklogDays ?? 1)}), or closed without merging. Open one and pick another column to bring it back to the board.`;
+  bl.count.textContent = bl.search.value.trim() ? `${cards.length} of ${all.length}` : '';
+  if (!all.length) { bl.body.innerHTML = '<div class="list-empty">Nothing in the backlog.</div>'; return; }
+  if (!cards.length) { bl.body.innerHTML = h`<div class="list-empty">Nothing in the backlog matches “${bl.search.value.trim()}”.</div>`; return; }
   bl.body.innerHTML = h`<table class="list-table">
     <thead><tr><th>Work item</th><th>Merge requests</th><th>Status</th><th>Approved</th></tr></thead>
     <tbody>${raw(cards.map((c) => h`<tr class="clickable" data-card="${c.id}">
-      <td>${raw(c.issues.map((i) => h`<a class="ref" href="${i.url}" target="_blank" rel="noopener">${shortRef(i.ref)}${raw(ICONS.external)}</a>`).join('') || '<span class="muted">no work item</span>')}<div class="t">${c.title}</div></td>
+      <td>${raw(c.issues.map((i) => h`<a class="ref" href="${i.url}" target="_blank" rel="noopener">${shortRef(i.ref)}${raw(ICONS.external)}</a>`).join('') || (c.release ? '<span class="pill release">Release</span>' : '<span class="muted">no work item</span>'))}<div class="t">${c.title}</div></td>
       <td>${raw(liveMRs(c).map((m) => h`<a class="ref" href="${m.url}" target="_blank" rel="noopener">${raw(statusIcon(m.pipeline?.status))} ${shortRef(m.ref)}</a>`).join('') || '<span class="muted">—</span>')}</td>
       <td>${c.reason}${raw(c.cancelled ? ' <span class="pill closed">Closed</span>' : c.done ? ' <span class="pill done">Done</span>' : '')}</td>
       <td title="${fullDate(c.approvedAt)}">${ago(c.approvedAt)}</td>
     </tr>`).join(''))}</tbody></table>`;
 }
-$('#backlogBtn').addEventListener('click', () => { renderBacklog(); bl.dialog.showModal(); });
+$('#backlogBtn').addEventListener('click', () => { renderBacklog(); bl.dialog.showModal(); bl.search.select(); });
+bl.search.addEventListener('input', renderBacklog);
+// A closed dialog's box keeps focus otherwise, and swallows the keyboard shortcuts.
+bl.dialog.addEventListener('close', () => bl.search.blur());
 bl.body.addEventListener('click', (e) => {
   if (e.target.closest('a')) return;
   const row = e.target.closest('[data-card]');
@@ -1419,6 +1467,7 @@ for (const [el, key] of [[els.severity, 'severity'], [els.sort, 'sort']]) {
   if (saved && [...el.options].some((o) => o.value === saved)) el.value = saved;
   el.addEventListener('change', () => { localStorage.setItem(key, el.value); renderBoard(); });
 }
+els.priority.addEventListener('change', () => { ui.priority = els.priority.value; localStorage.setItem('priority', ui.priority); renderBoard(); });
 els.showDone.addEventListener('change', () => { localStorage.setItem('showDone', els.showDone.checked); renderBoard(); });
 els.showHidden.addEventListener('change', renderBoard);
 els.stats.addEventListener('click', (e) => {
@@ -1439,7 +1488,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/') { e.preventDefault(); els.search.focus(); }
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'l') openList();
-  if (e.key === 'b') $('#backlogBtn').click();
+  if (e.key === 'b') { e.preventDefault(); $('#backlogBtn').click(); }
   if (e.key === 'm') $('#mentionsBtn').click();
   if (e.key === 'n') nt.btn.click();
   if (e.key === 'r' && !e.ctrlKey && !e.metaKey) { ui.detailCache.clear(); load(true); }

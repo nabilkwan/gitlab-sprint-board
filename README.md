@@ -102,12 +102,12 @@ On **WSL**, the board starts once WSL is running (open a WSL window after starti
 | **Click a card** | Opens the side panel with its work items, MRs and MR drafts. |
 | **Bell** (`N`) | Notifications, grouped per MR/work item. Sound, desktop and "Send test in 10s" are in the panel. |
 | **Mentions** (`M`) | Your GitLab to-dos for @mentions and direct replies. |
-| **Backlog** (`B`) | Cards approved more than `backlogDays` ago, and cancelled (closed without merging) ones. |
-| **Review list** (`L`) | MRs per column with their work item numbers and links; **Copy as list** gives a markdown list. |
+| **Backlog** (`B`) | Cards approved more than `backlogDays` ago (finished releases after `releaseBacklogDays`), and cancelled (closed without merging) ones. Search it by title, `#iid`, `!iid`, project, label or status. |
+| **Review list** (`L`) | MRs per column with their work item numbers and links; **Copy as list** gives `MR !n: link` and `Task #n: link` lines, one pair per row. |
 | **+ Track** | Add a work item or MR that isn't assigned to you (a link, or `group/project#123` / `group/project!45`). |
 | **Sync** (`R`) | Re-read GitLab now; every open tab updates. A green dot means live updates are connected. |
 | **Search** (`/`) | Filter by title, `#iid`, `!iid`, project. |
-| **Severity / Sort** | Filter by severity label (5, 4+, 3+, 2+, none); sort by needs-attention, severity, priority or last update. |
+| **Severity / Priority / Sort** | Filter by severity label (5, 4+, 3+, 2+, none) and by priority label (`P0`, `P1`, … as found on your cards, or none); sort by needs-attention, severity, priority or last update. |
 | **Done / Hidden** | Show or hide finished cards and cards you hid with **Hide card**. |
 | **Esc** | Closes the panel or the bell. |
 
@@ -141,6 +141,18 @@ On **WSL**, the board starts once WSL is running (open a WSL window after starti
 - Any work item with a `Severity::N` label where N ≥ `urgentSeverity` that isn't done.
 - Any open MR that was cleared to merge and then called back: someone else commented after the approval, it was assigned back to you, or it was sent back to a reviewer. It leaves Urgent once cleared again.
 
+### Releases
+
+A release is an MR named `Release …` into `master` or `main` that ships many people's MRs. When one lists an MR of yours (a `+ <MR link>+ @you` line, or an MR already on your board), it becomes a card of its own. The board looks for releases in the projects your MRs are in, updated in the last `closedIssueDays`.
+
+- **Review** while it's open, with its `DO::` stage, how many of its MRs are yours and its open threads, for example "Release: Ready for Review · 1 of 5 MRs are yours · 1 open thread".
+- **Urgent** while someone has asked you about it in a comment: an `@you` in a thread that isn't resolved and that you haven't answered since, or in a plain comment you haven't replied to on the release. The card says who asked and about which MR, and shows the comment the question points at (often a review bot's finding).
+- **Approved** once merged ("Released"), then Backlog after `releaseBacklogDays` (1 day), so finished releases don't crowd Approved. A release closed without merging goes straight to Backlog.
+- **Pinned** to the top of its column by default, whatever the sort. **Unpin from top** in its panel lets it sort like any other card.
+- **Linked both ways:** a release card lists your MRs in it, and each of your cards lists the releases its MRs are in. Click one to open that card, or GitLab when it isn't on your board.
+
+A release never joins a work item card, even when it names the work item ("Deploy before the MR for group/project#12").
+
 ### Requests (work items you raised yourself)
 
 Work items you authored stay on the board after they're reassigned to someone else. If you set `requestLabels`, a request with no MR follows those labels:
@@ -169,7 +181,7 @@ Closed work items stay for `closedIssueDays`. Moving a closed card to a column b
 
 ### Backlog
 
-Cards in Approved whose approval, merge or close is older than `backlogDays`, plus cancelled cards. Open one and pick a column to bring it back.
+Cards in Approved whose approval, merge or close is older than `backlogDays` (a release: `releaseBacklogDays`), plus cancelled cards. The search box at the top matches every word you type against the title, `#iid`, `!iid`, project, labels, MR titles, branches, reviewers and status. Open one and pick a column to bring it back.
 
 ## The card panel
 
@@ -246,6 +258,7 @@ Observed on GitLab 19.6: opening an MR, comments on work items and label changes
 | `botPattern` | `coderabbit\|bot$\|^ghost$` | Usernames treated as bots |
 | `closedIssueDays` | 30 | How long closed work items stay |
 | `backlogDays` | 7 | Approved longer than this → Backlog |
+| `releaseBacklogDays` | 1 | A merged release in Approved longer than this → Backlog |
 | `urgentSeverity` | 4 | `Severity::N` at or above this → Urgent |
 | `refreshSeconds` | 120 | Full refresh interval |
 | `quickCheckSeconds` | 20 | Change check interval |
@@ -264,10 +277,12 @@ Observed on GitLab 19.6: opening an MR, comments on work items and label changes
 
 ```
 server.js            GitLab reads, card rules, notifications, HTTP server, update streams
+release.js           release MRs: which MRs a release ships, open mentions, its column
+test/                node --test (npm test)
 live.js              GitLab live channel (ActionCable + GraphQL subscriptions, RxJS)
 config.example.json  settings template; your config.json is git-ignored
 public/              the page: index.html, app.js, styles.css, favicon.svg
-data/state.json      your moves, splits, tracked/hidden items, read and seen times (git-ignored)
+data/state.json      your moves, splits, tracked/hidden/unpinned items, read and seen times (git-ignored)
 ```
 
 | Endpoint | Purpose |
@@ -280,7 +295,7 @@ data/state.json      your moves, splits, tracked/hidden items, read and seen tim
 | `GET /api/notifications`, `GET /api/mentions` | Notifications and mentions |
 | `GET /api/events` | Server-Sent Events stream (`hello`, `update`, `live`) |
 | `GET /api/live` | Live channel status and event counts |
-| `POST /api/move`, `/api/split`, `/api/track`, `/api/hide`, `/api/seen`, `/api/notifications/read`, `/api/mentions/seen` | Local state changes (JSON only, same origin) |
+| `POST /api/move`, `/api/split`, `/api/track`, `/api/hide`, `/api/pin`, `/api/seen`, `/api/notifications/read`, `/api/mentions/seen` | Local state changes (JSON only, same origin) |
 
 ## Security
 
